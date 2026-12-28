@@ -108,3 +108,32 @@ test "readme csv unit invariance and offline svg/html report" {
   assert_true(svg.contains("VIP = 1.0"))
 }
 ```
+
+## 6. `PLS-DA` Spectral Classification & UTF-16 LE BOM Bytes Decoding
+
+```mbt check
+///|
+test "readme pls-da cultivar classification and utf16le bytes parsing" {
+  let cult = @pls.spectral_cultivars_plsda_dataset()
+  let csv = @pls.format_pls_da_csv(cult, x_unit_out="MABS", crlf=true).unwrap()
+  // Encode CSV to UTF-16 LE with BOM (FF FE) and decode in pure MoonBit
+  let buf : Array[Byte] = [b'\xFF', b'\xFE']
+  for ch in csv {
+    let cp = ch.to_int()
+    buf.push((cp & 0xFF).to_byte())
+    buf.push(((cp >> 8) & 0xFF).to_byte())
+  }
+  let parsed = @pls.parse_pls_da_csv_bytes(Bytes::from_array(buf)).unwrap()
+  let model = @pls.fit_pls_da(
+    parsed.x,
+    parsed.labels,
+    3,
+    algorithm=Simpls,
+    scaling=AutoScale,
+  ).unwrap()
+  let eval_res = @pls.evaluate_pls_da(model, parsed.x, parsed.labels).unwrap()
+  assert_eq(eval_res.n_samples, 36)
+  assert_true(eval_res.accuracy >= 0.94)
+  assert_true(eval_res.macro_f1 >= 0.94)
+}
+```

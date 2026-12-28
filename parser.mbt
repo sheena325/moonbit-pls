@@ -1,4 +1,242 @@
 ///|
+/// Pure-MoonBit strict byte-stream text decoder supporting:
+/// - UTF-16 LE with BOM (`0xFF 0xFE`)
+/// - UTF-16 BE with BOM (`0xFE 0xFF`)
+/// - UTF-8 with optional BOM (`0xEF 0xBB 0xBF`)
+/// Fails closed with `PlsError::ParseError(1, ...)` on invalid UTF-8 sequences,
+/// overlong encodings, truncated UTF-16 streams, or unpaired UTF-16 surrogates.
+pub fn decode_text_bytes(raw : Bytes) -> Result[String, PlsError] {
+  let len = raw.length()
+  if len == 0 {
+    return Ok("")
+  }
+  if len >= 2 && raw[0] == b'\xFF' && raw[1] == b'\xFE' {
+    if (len - 2) % 2 != 0 {
+      return Err(
+        ParseError(
+          1, "Truncated UTF-16 LE byte stream (odd byte length after BOM)",
+        ),
+      )
+    }
+    return decode_utf16_units(raw, 2, true)
+  }
+  if len >= 2 && raw[0] == b'\xFE' && raw[1] == b'\xFF' {
+    if (len - 2) % 2 != 0 {
+      return Err(
+        ParseError(
+          1, "Truncated UTF-16 BE byte stream (odd byte length after BOM)",
+        ),
+      )
+    }
+    return decode_utf16_units(raw, 2, false)
+  }
+  let start = if len >= 3 &&
+    raw[0] == b'\xEF' &&
+    raw[1] == b'\xBB' &&
+    raw[2] == b'\xBF' {
+    3
+  } else {
+    0
+  }
+  decode_strict_utf8_bytes(raw, start)
+}
+
+///|
+fn decode_utf16_units(
+  raw : Bytes,
+  start : Int32,
+  little_endian : Bool,
+) -> Result[String, PlsError] {
+  let len = raw.length()
+  let sb = StringBuilder()
+  let mut i = start
+  while i < len {
+    let b0 = raw[i].to_int()
+    let b1 = raw[i + 1].to_int()
+    let u = if little_endian { b0 | (b1 << 8) } else { (b0 << 8) | b1 }
+    if u >= 0xD800 && u <= 0xDBFF {
+      if i + 3 >= len {
+        return Err(
+          ParseError(1, "Truncated UTF-16 surrogate pair at end of stream"),
+        )
+      }
+      let nb0 = raw[i + 2].to_int()
+      let nb1 = raw[i + 3].to_int()
+      let low = if little_endian { nb0 | (nb1 << 8) } else { (nb0 << 8) | nb1 }
+      if low < 0xDC00 || low > 0xDFFF {
+        return Err(
+          ParseError(
+            1,
+            "Unpaired high UTF-16 surrogate at byte offset " + i.to_string(),
+          ),
+        )
+      }
+      let cp = 0x10000 + ((u - 0xD800) << 10) + (low - 0xDC00)
+      match cp.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None =>
+          return Err(
+            ParseError(
+              1, "Invalid Unicode scalar value decoded from UTF-16 surrogate pair",
+            ),
+          )
+      }
+      i = i + 4
+    } else if u >= 0xDC00 && u <= 0xDFFF {
+      return Err(
+        ParseError(
+          1,
+          "Unpaired low UTF-16 surrogate at byte offset " + i.to_string(),
+        ),
+      )
+    } else {
+      match u.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None =>
+          return Err(
+            ParseError(
+              1,
+              "Invalid UTF-16 code unit at byte offset " + i.to_string(),
+            ),
+          )
+      }
+      i = i + 2
+    }
+  }
+  Ok(sb.to_string())
+}
+
+///|
+fn decode_strict_utf8_bytes(
+  raw : Bytes,
+  start : Int32,
+) -> Result[String, PlsError] {
+  let len = raw.length()
+  let sb = StringBuilder()
+  let mut i = start
+  while i < len {
+    let b0 = raw[i].to_int()
+    if b0 <= 0x7F {
+      match b0.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None =>
+          return Err(
+            ParseError(1, "Invalid ASCII byte at offset " + i.to_string()),
+          )
+      }
+      i = i + 1
+    } else if b0 >= 0xC2 && b0 <= 0xDF {
+      if i + 1 >= len {
+        return Err(
+          ParseError(
+            1,
+            "Truncated 2-byte UTF-8 sequence at offset " + i.to_string(),
+          ),
+        )
+      }
+      let b1 = raw[i + 1].to_int()
+      if (b1 & 0xC0) != 0x80 {
+        return Err(
+          ParseError(
+            1,
+            "Invalid UTF-8 continuation byte at offset " + (i + 1).to_string(),
+          ),
+        )
+      }
+      let cp = ((b0 & 0x1F) << 6) | (b1 & 0x3F)
+      match cp.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None => return Err(ParseError(1, "Invalid 2-byte UTF-8 scalar value"))
+      }
+      i = i + 2
+    } else if b0 >= 0xE0 && b0 <= 0xEF {
+      if i + 2 >= len {
+        return Err(
+          ParseError(
+            1,
+            "Truncated 3-byte UTF-8 sequence at offset " + i.to_string(),
+          ),
+        )
+      }
+      let b1 = raw[i + 1].to_int()
+      let b2 = raw[i + 2].to_int()
+      if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 {
+        return Err(
+          ParseError(
+            1,
+            "Invalid 3-byte UTF-8 continuation at offset " + i.to_string(),
+          ),
+        )
+      }
+      if (b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0) {
+        return Err(
+          ParseError(
+            1,
+            "Overlong or UTF-16 surrogate UTF-8 sequence at offset " +
+            i.to_string(),
+          ),
+        )
+      }
+      let cp = ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
+      match cp.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None => return Err(ParseError(1, "Invalid 3-byte UTF-8 scalar value"))
+      }
+      i = i + 3
+    } else if b0 >= 0xF0 && b0 <= 0xF4 {
+      if i + 3 >= len {
+        return Err(
+          ParseError(
+            1,
+            "Truncated 4-byte UTF-8 sequence at offset " + i.to_string(),
+          ),
+        )
+      }
+      let b1 = raw[i + 1].to_int()
+      let b2 = raw[i + 2].to_int()
+      let b3 = raw[i + 3].to_int()
+      if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80 {
+        return Err(
+          ParseError(
+            1,
+            "Invalid 4-byte UTF-8 continuation at offset " + i.to_string(),
+          ),
+        )
+      }
+      if (b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 > 0x8F) {
+        return Err(
+          ParseError(
+            1,
+            "Overlong or out-of-range 4-byte UTF-8 sequence at offset " +
+            i.to_string(),
+          ),
+        )
+      }
+      let cp = ((b0 & 0x07) << 18) |
+        ((b1 & 0x3F) << 12) |
+        ((b2 & 0x3F) << 6) |
+        (b3 & 0x3F)
+      match cp.to_char() {
+        Some(ch) => sb.write_char(ch)
+        None => return Err(ParseError(1, "Invalid 4-byte UTF-8 scalar value"))
+      }
+      i = i + 4
+    } else {
+      return Err(
+        ParseError(
+          1,
+          "Invalid UTF-8 lead byte " +
+          b0.to_string() +
+          " at offset " +
+          i.to_string(),
+        ),
+      )
+    }
+  }
+  Ok(sb.to_string())
+}
+
+///|
 /// Parse a strict finite floating-point token supporting standard scientific notation
 /// (`1.23e-4`, `1.23E+4`) and Fortran `D`/`d` exponents (`1.23D-4`).
 /// Rejects empty tokens, `NaN`, `Inf`, `-Inf`, and malformed characters with 1-based line diagnostics.
@@ -104,7 +342,7 @@ pub fn parse_strict_double(
       } else {
         Ok(v)
       }
-    Err(_) =>
+    Err(_parse_err) =>
       Err(ParseError(line_no, "Failed to parse float '" + trimmed + "'"))
   }
 }
@@ -431,7 +669,7 @@ pub fn parse_dataset_csv(
   } else {
     match parse_strict_double(data_rows[0].1[0], data_rows[0].0) {
       Ok(_) => false
-      Err(_) => true
+      Err(_not_num) => true
     }
   }
   let num_start = if has_id_col { 1 } else { 0 }
@@ -630,6 +868,300 @@ pub fn format_dataset_csv(
       None => ()
     }
     sb.write_string(eol)
+  }
+  Ok(sb.to_string())
+}
+
+///|
+/// Parse a chemometric CSV byte buffer supporting UTF-8 (with optional BOM),
+/// UTF-16 LE BOM (`0xFF 0xFE`), and UTF-16 BE BOM (`0xFE 0xFF`) with strict fail-closed decoding.
+pub fn parse_csv_bytes(
+  raw : Bytes,
+  n_targets~ : Int32? = None,
+) -> Result[DatasetTable, PlsError] {
+  let text = match decode_text_bytes(raw) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  parse_dataset_csv(text, n_targets~)
+}
+
+///|
+fn is_default_label_col_name(name : String) -> Bool {
+  match name.trim().to_lower() {
+    "class" | "label" | "cultivar" | "group" | "category" | "y_class" => true
+    _ => false
+  }
+}
+
+///|
+/// Fail-closed parser for `PLS-DA` labeled CSV tables (predictors `X` + string class label column).
+/// Supports `# X_UNIT:`, `# CLASS_COL:` / `# LABEL_COL:`, `# TITLE:` / `# COMMENT:` / `# SOURCE:`,
+/// UTF-8 BOM, CRLF/LF, and Fortran `D` exponents; rejects unknown semantic directives and invalid numbers.
+pub fn parse_pls_da_csv(
+  raw : String,
+  label_col~ : String? = None,
+) -> Result[LabeledDatasetTable, PlsError] {
+  let lines = split_lines_crlf(raw)
+  let mut x_unit_label = "UNITLESS"
+  let mut x_unit_scale = 1.0
+  let mut dir_label_col : String? = None
+  let mut header : Array[String]? = None
+  let mut header_line = 0
+  let data_rows : Array[(Int32, Array[String])] = []
+
+  for idx in 0..<lines.length() {
+    let line_no = idx + 1
+    let trimmed = lines[idx].trim().to_owned()
+    if trimmed.length() == 0 {
+      continue
+    }
+    if trimmed.has_prefix("#") {
+      let body = trimmed.clamped_view(start=1).to_owned().trim().to_owned()
+      if body.length() == 0 {
+        continue
+      }
+      let colon = find_char_index(body, ':')
+      if colon >= 0 {
+        let key = body
+          .clamped_view(end=colon)
+          .to_owned()
+          .trim()
+          .to_owned()
+          .to_upper()
+        let val = body
+          .clamped_view(start=colon + 1)
+          .to_owned()
+          .trim()
+          .to_owned()
+        match key {
+          "X_UNIT" => {
+            let (lbl, sc) = match parse_x_unit(val, line_no) {
+              Ok(p) => p
+              Err(e) => return Err(e)
+            }
+            x_unit_label = lbl
+            x_unit_scale = sc
+          }
+          "CLASS_COL" | "LABEL_COL" => {
+            if val.length() == 0 {
+              return Err(
+                ParseError(line_no, "# " + key + " directive cannot be empty"),
+              )
+            }
+            dir_label_col = Some(val)
+          }
+          "TITLE" | "COMMENT" | "SOURCE" | "DESCRIPTION" => {
+            let _ = val
+          }
+          _ =>
+            return Err(
+              UnsupportedDirective(
+                line_no,
+                "Unsupported semantic directive '# " +
+                key +
+                ": " +
+                val +
+                "' in PLS-DA CSV (fail-closed)",
+              ),
+            )
+        }
+      } else {
+        let first_space = find_char_index(body, ' ')
+        let first_tok = if first_space >= 0 {
+          body.clamped_view(end=first_space).to_owned().to_upper()
+        } else {
+          body.to_upper()
+        }
+        if is_semantic_directive_keyword(first_tok) {
+          return Err(
+            UnsupportedDirective(
+              line_no,
+              "Malformed or unsupported semantic directive '# " + body + "'",
+            ),
+          )
+        }
+      }
+      continue
+    }
+
+    let fields = split_csv_row(trimmed)
+    match header {
+      None => {
+        if fields.length() < 2 {
+          return Err(
+            ParseError(line_no, "PLS-DA CSV header requires at least 2 columns"),
+          )
+        }
+        header = Some(fields)
+        header_line = line_no
+      }
+      Some(hdr) => {
+        if fields.length() != hdr.length() {
+          return Err(
+            ParseError(
+              line_no,
+              "Ragged PLS-DA CSV row: expected " +
+              hdr.length().to_string() +
+              " columns, got " +
+              fields.length().to_string(),
+            ),
+          )
+        }
+        data_rows.push((line_no, fields))
+      }
+    }
+  }
+
+  let hdr = match header {
+    Some(h) => h
+    None => return Err(ParseError(1, "PLS-DA CSV table has no header row"))
+  }
+  let n_rows = data_rows.length()
+  if n_rows == 0 {
+    return Err(
+      ParseError(header_line, "PLS-DA CSV table contains zero data rows"),
+    )
+  }
+
+  let has_id_col = is_id_column_name(hdr[0])
+  let start_col = if has_id_col { 1 } else { 0 }
+
+  let requested_col = match label_col {
+    Some(name) => Some(name)
+    None => dir_label_col
+  }
+  let mut lbl_idx = -1
+  match requested_col {
+    Some(wanted) => {
+      for j in start_col..<hdr.length() {
+        if hdr[j] == wanted {
+          lbl_idx = j
+          break
+        }
+      }
+      if lbl_idx < 0 {
+        return Err(
+          ParseError(
+            header_line,
+            "Label column '" + wanted + "' not found in PLS-DA CSV header",
+          ),
+        )
+      }
+    }
+    None => {
+      for j in start_col..<hdr.length() {
+        if is_default_label_col_name(hdr[j]) {
+          lbl_idx = j
+          break
+        }
+      }
+      if lbl_idx < 0 {
+        lbl_idx = hdr.length() - 1
+      }
+    }
+  }
+
+  let x_indices : Array[Int32] = []
+  let x_names : Array[String] = []
+  for j in start_col..<hdr.length() {
+    if j != lbl_idx {
+      x_indices.push(j)
+      x_names.push(hdr[j])
+    }
+  }
+  if x_indices.length() == 0 {
+    return Err(
+      ParseError(header_line, "PLS-DA CSV table has zero predictor columns"),
+    )
+  }
+
+  let p = x_indices.length()
+  let x_data = Array::make(n_rows * p, 0.0)
+  let labels : Array[String] = []
+  let sample_ids : Array[String] = []
+  for r in 0..<n_rows {
+    let (line_no, fields) = data_rows[r]
+    if has_id_col {
+      sample_ids.push(fields[0])
+    } else {
+      sample_ids.push("S" + (r + 1).to_string())
+    }
+    let cls = fields[lbl_idx].trim().to_owned()
+    if cls.length() == 0 {
+      return Err(ParseError(line_no, "Empty class label in PLS-DA CSV"))
+    }
+    labels.push(cls)
+    for j in 0..<p {
+      let v = match parse_strict_double(fields[x_indices[j]], line_no) {
+        Ok(val) => val
+        Err(e) => return Err(e)
+      }
+      x_data[r * p + j] = v * x_unit_scale
+    }
+  }
+
+  Ok({
+    x: { rows: n_rows, cols: p, data: x_data, },
+    labels,
+    x_names,
+    label_col_name: hdr[lbl_idx],
+    sample_ids,
+    x_unit: x_unit_label,
+    x_unit_scale,
+  })
+}
+
+///|
+/// Parse a `PLS-DA` labeled CSV byte buffer supporting UTF-8, UTF-16 LE BOM, and UTF-16 BE BOM.
+pub fn parse_pls_da_csv_bytes(
+  raw : Bytes,
+  label_col~ : String? = None,
+) -> Result[LabeledDatasetTable, PlsError] {
+  let text = match decode_text_bytes(raw) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  parse_pls_da_csv(text, label_col~)
+}
+
+///|
+/// Serialize a `LabeledDatasetTable` (`PLS-DA`) to canonical CSV text with optional unit conversion.
+pub fn format_pls_da_csv(
+  tbl : LabeledDatasetTable,
+  x_unit_out~ : String = "",
+  crlf~ : Bool = false,
+  utf8_bom~ : Bool = false,
+) -> Result[String, PlsError] {
+  let eol = if crlf { "\r\n" } else { "\n" }
+  let x_u = if x_unit_out.length() == 0 { tbl.x_unit } else { x_unit_out }
+  let (_, x_scale) = match parse_x_unit(x_u, 1) {
+    Ok(p) => p
+    Err(e) => return Err(e)
+  }
+  let sb = StringBuilder()
+  if utf8_bom {
+    sb.write_char('\u{FEFF}')
+  }
+  sb.write_string("# X_UNIT: " + x_u + eol)
+  sb.write_string("# CLASS_COL: " + tbl.label_col_name + eol)
+  sb.write_string("sample_id")
+  for xn in tbl.x_names {
+    sb.write_string("," + xn)
+  }
+  sb.write_string("," + tbl.label_col_name + eol)
+  for i in 0..<tbl.x.rows {
+    let sid = if i < tbl.sample_ids.length() {
+      tbl.sample_ids[i]
+    } else {
+      "S" + (i + 1).to_string()
+    }
+    sb.write_string(sid)
+    for j in 0..<tbl.x.cols {
+      let v = tbl.x.data[i * tbl.x.cols + j] / x_scale
+      sb.write_string("," + v.to_string())
+    }
+    sb.write_string("," + tbl.labels[i] + eol)
   }
   Ok(sb.to_string())
 }

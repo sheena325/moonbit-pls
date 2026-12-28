@@ -23,6 +23,8 @@ pub fn audit_pls(Matrix, Matrix, PlsModel, cv_opt? : PlsCvResult?, min_q2? : Dou
 
 pub fn available_datasets() -> Array[String]
 
+pub fn binary_adulteration_plsda_dataset() -> LabeledDatasetTable
+
 pub fn cholesky_lower(Matrix) -> Result[Matrix, PlsError]
 
 pub fn cholesky_solve_vec(Matrix, Array[Double]) -> Result[Array[Double], PlsError]
@@ -35,9 +37,13 @@ pub fn cross_validate_pls(Matrix, Matrix, Int32, algorithm? : PlsAlgorithm, scal
 
 pub fn dataset_by_name(String) -> Result[DatasetTable, PlsError]
 
+pub fn decode_text_bytes(Bytes) -> Result[String, PlsError]
+
 pub fn diff_pls_snapshots(PlsCalibrationSnapshot, PlsCalibrationSnapshot, tol_metric? : Double, tol_vip? : Double, top_k? : Int32, max_rank_changes? : Int32) -> Result[PlsDiffReport, PlsError]
 
 pub fn escape_xml(String) -> String
+
+pub fn evaluate_pls_da(PlsDaModel, Matrix, Array[String]) -> Result[PlsDaEvaluation, PlsError]
 
 pub fn f_dist_cdf(Double, Double, Double) -> Result[Double, PlsError]
 
@@ -49,6 +55,8 @@ pub fn fit_pca_msp(Matrix, Int32, scaling? : ScalingMode, alpha_warn? : Double, 
 
 pub fn fit_pls(Matrix, Matrix, PlsConfig) -> Result[PlsModel, PlsError]
 
+pub fn fit_pls_da(Matrix, Array[String], Int32, algorithm? : PlsAlgorithm, scaling? : ScalingMode) -> Result[PlsDaModel, PlsError]
+
 pub fn fit_pls_nipals(Matrix, Matrix, Int32, scaling? : ScalingMode, max_iter? : Int32, tol? : Double) -> Result[PlsModel, PlsError]
 
 pub fn fit_pls_simpls(Matrix, Matrix, Int32, scaling? : ScalingMode) -> Result[PlsModel, PlsError]
@@ -59,9 +67,13 @@ pub fn format_dataset_csv(DatasetTable, x_unit_out? : String, y_unit_out? : Stri
 
 pub fn format_fixed(Double, Int32) -> String
 
+pub fn format_pls_da_csv(LabeledDatasetTable, x_unit_out? : String, crlf? : Bool, utf8_bom? : Bool) -> Result[String, PlsError]
+
 pub fn inverse_transform_matrix(Matrix, ScalerParams) -> Result[Matrix, PlsError]
 
 pub fn is_finite(Double) -> Bool
+
+pub fn labeled_dataset_by_name(String) -> Result[LabeledDatasetTable, PlsError]
 
 pub fn lgamma(Double) -> Result[Double, PlsError]
 
@@ -89,13 +101,21 @@ pub fn max_f64(Double, Double) -> Double
 
 pub fn min_f64(Double, Double) -> Double
 
+pub fn nir_multi_analyte_3y_dataset() -> DatasetTable
+
 pub fn nir_wide_calibration_dataset() -> DatasetTable
 
 pub fn normal_cdf(Double) -> Double
 
 pub fn normal_quantile(Double) -> Result[Double, PlsError]
 
+pub fn parse_csv_bytes(Bytes, n_targets? : Int32?) -> Result[DatasetTable, PlsError]
+
 pub fn parse_dataset_csv(String, n_targets? : Int32?) -> Result[DatasetTable, PlsError]
+
+pub fn parse_pls_da_csv(String, label_col? : String?) -> Result[LabeledDatasetTable, PlsError]
+
+pub fn parse_pls_da_csv_bytes(Bytes, label_col? : String?) -> Result[LabeledDatasetTable, PlsError]
 
 pub fn parse_strict_double(String, Int32) -> Result[Double, PlsError]
 
@@ -104,6 +124,8 @@ pub fn parse_x_unit(String, Int32) -> Result[(String, Double), PlsError]
 pub fn parse_y_unit(String, Int32) -> Result[(String, Double), PlsError]
 
 pub fn pls1_single_response_dataset() -> DatasetTable
+
+pub fn predict_pls_da(PlsDaModel, Matrix) -> Result[PlsDaPrediction, PlsError]
 
 pub fn reactor_msp_dataset() -> ReactorMspBundle
 
@@ -122,6 +144,8 @@ pub fn sha256_hex(String) -> String
 pub fn snapshot_from_pls(PlsModel, Array[String], cv_opt? : PlsCvResult?) -> PlsCalibrationSnapshot
 
 pub fn source_recovery_correlations(Matrix, Matrix) -> Result[Array[Double], PlsError]
+
+pub fn spectral_cultivars_plsda_dataset() -> LabeledDatasetTable
 
 pub fn sym_decorrelation(Matrix) -> Result[Matrix, PlsError]
 
@@ -241,6 +265,17 @@ pub(all) struct IcaBenchmarkBundle {
   mixed : DatasetTable
   true_sources : Matrix
   true_mixing : Matrix
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct LabeledDatasetTable {
+  x : Matrix
+  labels : Array[String]
+  x_names : Array[String]
+  label_col_name : String
+  sample_ids : Array[String]
+  x_unit : String
+  x_unit_scale : Double
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
@@ -425,6 +460,43 @@ pub(all) struct PlsCvResult {
   best_n_components : Int32
   best_rmsep : Double
   best_q2 : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsDaEvaluation {
+  class_labels : Array[String]
+  confusion_matrix : Array[Array[Int32]]
+  n_samples : Int32
+  n_correct : Int32
+  accuracy : Double
+  macro_f1 : Double
+  per_class_sensitivity : Array[Double]
+  per_class_specificity : Array[Double]
+  per_class_precision : Array[Double]
+  per_class_f1 : Array[Double]
+  binary_roc_auc : Double?
+  macro_ovr_roc_auc : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsDaModel {
+  algorithm : PlsAlgorithm
+  scaling : ScalingMode
+  n_samples : Int32
+  n_features : Int32
+  n_classes : Int32
+  n_components : Int32
+  class_labels : Array[String]
+  pls : PlsModel
+}
+pub fn PlsDaModel::predict(Self, Matrix) -> Result[PlsDaPrediction, PlsError]
+pub fn PlsDaModel::predict_scores(Self, Matrix) -> Result[Matrix, PlsError]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsDaPrediction {
+  predicted_labels : Array[String]
+  predicted_indices : Array[Int32]
+  scores : Matrix
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)

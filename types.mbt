@@ -489,6 +489,19 @@ pub(all) struct DatasetTable {
 }
 
 ///|
+/// Parsed labeled classification dataset table for `PLS-DA` (`X` predictors + string class labels).
+#derive(Debug, Eq, ToJson)
+pub(all) struct LabeledDatasetTable {
+  x : Matrix
+  labels : Array[String]
+  x_names : Array[String]
+  label_col_name : String
+  sample_ids : Array[String]
+  x_unit : String
+  x_unit_scale : Double
+}
+
+///|
 /// Format a finite `Double` to a fixed number of decimal places (0..8) for deterministic SVG/HTML labels.
 pub fn format_fixed(value : Double, decimals : Int32) -> String {
   if !is_finite(value) {

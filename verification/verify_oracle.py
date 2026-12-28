@@ -52,7 +52,7 @@ def run_audit_suite(target: str) -> dict[str, dict]:
             rec = json.loads(s)
             assert rec.get("ok") is True, f"Scenario failed on {target}: {rec}"
             out[rec["scenario"]] = rec
-    assert len(out) == 12, f"Expected 12 scenarios on {target}, got {len(out)}"
+    assert len(out) == 14, f"Expected 14 scenarios on {target}, got {len(out)}"
     return out
 
 
@@ -503,8 +503,90 @@ def main() -> int:
     assert s12["same_passed"] is True and s12["regression_passed"] is False
     record("12. diff_and_audit_gates", err12)
 
+    # Scenario 13: PLS-DA 3-Class Cultivar & Binary Adulteration Classification
+    def ref_roc_auc(scores_1d: np.ndarray, pos_mask: np.ndarray) -> float:
+        pos = scores_1d[pos_mask]
+        neg = scores_1d[~pos_mask]
+        gt = np.sum(pos[:, None] > neg[None, :])
+        eq = np.sum(pos[:, None] == neg[None, :])
+        return float((gt + 0.5 * eq) / (len(pos) * len(neg)))
+
+    def ref_eval_plsda(X_mat: np.ndarray, labels: list[str], n_comp: int) -> dict:
+        classes = sorted(set(labels))
+        k = len(classes)
+        idx_map = {c: i for i, c in enumerate(classes)}
+        true_i = np.array([idx_map[lbl] for lbl in labels], dtype=int)
+        Y_oh = np.zeros((len(labels), k), dtype=np.float64)
+        Y_oh[np.arange(len(labels)), true_i] = 1.0
+        fit = ref_pls_simpls(X_mat, Y_oh, n_comp, "AutoScale")
+        scores = fit["Y_pred"]
+        pred_i = np.argmax(scores, axis=1)
+        cm = np.zeros((k, k), dtype=int)
+        for t, p in zip(true_i, pred_i):
+            cm[t, p] += 1
+        acc = float(np.mean(true_i == pred_i))
+        sens, spec, f1s = [], [], []
+        for c in range(k):
+            tp = cm[c, c]
+            fn = int(np.sum(cm[c, :]) - tp)
+            fp = int(np.sum(cm[:, c]) - tp)
+            tn = len(labels) - tp - fn - fp
+            se = tp / (tp + fn) if (tp + fn) else 0.0
+            sp = tn / (tn + fp) if (tn + fp) else 0.0
+            pr = tp / (tp + fp) if (tp + fp) else 0.0
+            f1 = (2 * pr * se / (pr + se)) if (pr + se) else 0.0
+            sens.append(se)
+            spec.append(sp)
+            f1s.append(f1)
+        if k == 2:
+            auc = ref_roc_auc(scores[:, 1] - scores[:, 0], true_i == 1)
+            bin_auc, ovr_auc = auc, auc
+        else:
+            bin_auc = None
+            ovr_auc = float(np.mean([ref_roc_auc(scores[:, c], true_i == c) for c in range(k)]))
+        return {
+            "scores": scores, "cm": cm.tolist(), "acc": acc, "macro_f1": float(np.mean(f1s)),
+            "sens": sens, "spec": spec, "binary_auc": bin_auc, "ovr_auc": ovr_auc,
+        }
+
+    s13 = res_js["pls_da_cultivars_and_binary"]
+    r_cult = ref_eval_plsda(to_mat(s13["cultivar_x"]), s13["cultivar_labels"], 3)
+    r_bin = ref_eval_plsda(to_mat(s13["binary_x"]), s13["binary_labels"], 2)
+    assert s13["cultivar_eval"]["confusion_matrix"] == r_cult["cm"]
+    assert s13["binary_eval"]["confusion_matrix"] == r_bin["cm"]
+    err13 = max(
+        float(np.max(np.abs(to_mat(s13["cultivar_scores"]) - r_cult["scores"]))),
+        float(np.max(np.abs(to_mat(s13["binary_scores"]) - r_bin["scores"]))),
+        abs(s13["cultivar_eval"]["accuracy"] - r_cult["acc"]),
+        abs(s13["cultivar_eval"]["macro_f1"] - r_cult["macro_f1"]),
+        abs(s13["cultivar_eval"]["macro_ovr_roc_auc"] - r_cult["ovr_auc"]),
+        float(np.max(np.abs(np.array(s13["cultivar_eval"]["per_class_sensitivity"]) - np.array(r_cult["sens"])))),
+        float(np.max(np.abs(np.array(s13["cultivar_eval"]["per_class_specificity"]) - np.array(r_cult["spec"])))),
+        abs(s13["binary_eval"]["binary_roc_auc"] - r_bin["binary_auc"]),
+        abs(s13["binary_eval"]["macro_f1"] - r_bin["macro_f1"]),
+    )
+    record("13. pls_da_cultivars_and_binary", err13)
+
+    # Scenario 14: 3-Response NIR PLS2 & Physical Unit Twin (mabs + ug/L)
+    s14 = res_js["nir_3y_and_unit_twin_mabs_ugl"]
+    X3, Y3 = to_mat(s14["x_3y"]), to_mat(s14["y_3y"])
+    r_s3 = ref_pls_simpls(X3, Y3, 4, "AutoScale")
+    r_n3 = ref_pls_nipals(X3, Y3, 4, "AutoScale")
+    assert s14["twin_sha256_match"] is True
+    err14 = max(
+        float(np.max(np.abs(to_mat(s14["simpls_3y_coef"]) - r_s3["B"]))),
+        float(np.max(np.abs(to_mat(s14["nipals_3y_coef"]) - r_n3["B"]))),
+        float(np.max(np.abs(np.array(s14["simpls_3y_vip"]) - r_s3["vip"]))),
+        abs(s14["simpls_3y_r2_y"] - r_s3["r2_y"]),
+        abs(s14["simpls_3y_rmsec"] - r_s3["rmsec"]),
+        float(s14["twin_mabs_ugl_coef_diff"]),
+        float(s14["twin_mabs_ugl_r2_diff"]),
+        float(s14["twin_mabs_ugl_q2_diff"]),
+    )
+    record("14. nir_3y_and_unit_twin_mabs_ugl", err14)
+
     print(
-        f"\nPASS Independent NumPy/SciPy oracle certified ALL 12 scenarios! "
+        f"\nPASS Independent NumPy/SciPy oracle certified ALL 14 scenarios! "
         f"(overall_max_err={overall_max_err:.3e}, 3-backend_max_drift={max_backend_drift:.3e})"
     )
     return 0

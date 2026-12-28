@@ -5,12 +5,15 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const HELP_TEXT = `moonbit-pls CLI (Pure MoonBit Multivariate Chemometrics, FastICA & PCA-MSP Suite)
+const MAX_INPUT_BYTES = 16 * 1024 * 1024; // 16 MiB fail-closed input size cap
+
+const HELP_TEXT = `moonbit-pls CLI (Pure MoonBit Multivariate Chemometrics, PLS-DA, FastICA & PCA-MSP Suite)
 
 Usage:
   node tools/pls.cjs --help
   node tools/pls.cjs pls-simpls  [options] [<input.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs pls-nipals  [options] [<input.csv | -> | --stdin | --dataset <name>]
+  node tools/pls.cjs pls-da      [options] [<train.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs cv          [options] [<input.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs fastica     [options] [<input.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs pca-msp     [options] [<train.csv | -> | --stdin | --dataset <name>]
@@ -20,15 +23,18 @@ Usage:
   node tools/pls.cjs render-html [options] [output.html]
 
 Options:
-  --stdin                    Read primary CSV input from standard input (strict UTF-8; BOM/CRLF supported)
-  --dataset <name>           Built-in benchmark (nir_wide, pls1_calib, cocktail_ica, reactor_train, reactor_monitor)
+  --stdin                    Read primary CSV input from stdin (UTF-8 / UTF-16 LE/BE BOM, max 16 MiB)
+  --dataset <name>           Built-in benchmark (nir_wide, nir_3y, pls1_calib, cocktail_ica,
+                             reactor_train, reactor_monitor, spectral_cultivars, binary_adulteration)
+  --eval <file>              Optional held-out labeled CSV file for pls-da evaluation
+  --label-col <name>         Override class label column name for pls-da
   --monitor <file>           Monitoring batch CSV file for pca-msp / render-svg --svg-mode pca
   --monitor-dataset <name>   Built-in monitoring dataset (e.g. reactor_monitor)
-  --components, -a <n>       Number of latent components / PCs / ICs (default: 4 for PLS, 3 for PCA/ICA)
+  --components, -a <n>       Number of latent components / PCs / ICs (default: 3)
   --max-components <n>       Maximum component count for cv sweep (default: 6)
   --scaling <mode>           autoscale (default), meancenter, or pareto
   --targets <k>              Override trailing Y target column count (default: auto from header/# TARGETS)
-  --algo <name>              PLS algorithm for cv (simpls|nipals) or FastICA (parallel|deflation)
+  --algo <name>              PLS algorithm for cv/pls-da (simpls|nipals) or FastICA (parallel|deflation)
   --contrast <name>          FastICA contrast: logcosh (default), exp, or cube
   --alpha <val>              LogCosh contrast alpha in [1.0, 2.0] (default: 1.0)
   --max-iter <n>             Maximum FastICA iterations (default: 400)
@@ -50,12 +56,16 @@ Options:
   --out <file>               Write primary output to <file>
   --exclusive                Atomic publish via sibling temp file + fsync + hard link; fail if target exists
 
+Input Guards:
+  Maximum input size: ${MAX_INPUT_BYTES} bytes (16 MiB).
+  Supported encodings: UTF-8 (optional BOM), UTF-16 LE BOM (FF FE), UTF-16 BE BOM (FE FF).
+
 JSON Schema:
   All JSON responses include "schema": "moonbit.pls.v1".
 
 Exit codes:
   0  Success / audit certified / diff passed
-  2  Usage, file I/O, UTF-8 decoding, exclusive collision, or CSV/parameter validation error
+  2  Usage, file I/O, input size cap (> 16 MiB), encoding, exclusive collision, or CSV/parameter validation error
   3  Audit certification failed or snapshot diff exceeded tolerance
 `;
 
@@ -76,7 +86,64 @@ function loadCore() {
   process.exit(2);
 }
 
-function decodeStrictUtf8(buf, label) {
+function checkInputSize(byteLength, label) {
+  if (byteLength > MAX_INPUT_BYTES) {
+    console.error(
+      `Input '${label}' exceeds maximum allowed size (${byteLength} > ${MAX_INPUT_BYTES} bytes)`
+    );
+    process.exit(2);
+  }
+}
+
+function decodeStrictUtf16(buf, littleEndian, label) {
+  const payload = buf.subarray(2);
+  if (payload.length % 2 !== 0) {
+    console.error(
+      `Truncated UTF-16 ${littleEndian ? "LE" : "BE"} stream in ${label} (odd byte count after BOM)`
+    );
+    process.exit(2);
+  }
+  // Reject unpaired UTF-16 surrogates strictly
+  for (let i = 0; i < payload.length; i += 2) {
+    const u = littleEndian
+      ? payload[i] | (payload[i + 1] << 8)
+      : (payload[i] << 8) | payload[i + 1];
+    if (u >= 0xd800 && u <= 0xdbff) {
+      if (i + 3 >= payload.length) {
+        console.error(`Truncated UTF-16 surrogate pair in ${label}`);
+        process.exit(2);
+      }
+      const low = littleEndian
+        ? payload[i + 2] | (payload[i + 3] << 8)
+        : (payload[i + 2] << 8) | payload[i + 3];
+      if (low < 0xdc00 || low > 0xdfff) {
+        console.error(`Unpaired high UTF-16 surrogate in ${label} at offset ${i + 2}`);
+        process.exit(2);
+      }
+      i += 2;
+    } else if (u >= 0xdc00 && u <= 0xdfff) {
+      console.error(`Unpaired low UTF-16 surrogate in ${label} at offset ${i + 2}`);
+      process.exit(2);
+    }
+  }
+  const enc = littleEndian ? "utf-16le" : "utf-16be";
+  try {
+    const dec = new TextDecoder(enc, { fatal: true, ignoreBOM: true });
+    return dec.decode(payload);
+  } catch (err) {
+    console.error(`Invalid ${enc.toUpperCase()} encoding in ${label}: ${err.message}`);
+    process.exit(2);
+  }
+}
+
+function decodeStrictInputBuffer(buf, label) {
+  checkInputSize(buf.length, label);
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    return decodeStrictUtf16(buf, true, label);
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    return decodeStrictUtf16(buf, false, label);
+  }
   const dec = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
   try {
     return dec.decode(buf);
@@ -87,6 +154,14 @@ function decodeStrictUtf8(buf, label) {
 }
 
 function readStrictFile(filePath) {
+  let st;
+  try {
+    st = fs.statSync(filePath);
+  } catch (err) {
+    console.error(`Failed to stat '${filePath}': ${err.message}`);
+    process.exit(2);
+  }
+  checkInputSize(st.size, filePath);
   let raw;
   try {
     raw = fs.readFileSync(filePath);
@@ -94,7 +169,30 @@ function readStrictFile(filePath) {
     console.error(`Failed to read '${filePath}': ${err.message}`);
     process.exit(2);
   }
-  return decodeStrictUtf8(raw, filePath);
+  return decodeStrictInputBuffer(raw, filePath);
+}
+
+function readStrictStdin() {
+  const chunks = [];
+  let total = 0;
+  const buf = Buffer.allocUnsafe(65536);
+  try {
+    while (true) {
+      const n = fs.readSync(0, buf, 0, buf.length, null);
+      if (n === 0) break;
+      total += n;
+      checkInputSize(total, "stdin");
+      chunks.push(Buffer.from(buf.subarray(0, n)));
+    }
+  } catch (err) {
+    console.error(`Failed to read stdin: ${err.message}`);
+    process.exit(2);
+  }
+  if (total === 0) {
+    console.error("Empty stdin CSV input");
+    process.exit(2);
+  }
+  return decodeStrictInputBuffer(Buffer.concat(chunks, total), "stdin");
 }
 
 function atomicWrite(outPath, content, exclusive) {
@@ -162,6 +260,7 @@ function parseArgs(argv) {
   const validCmds = new Set([
     "pls-simpls",
     "pls-nipals",
+    "pls-da",
     "cv",
     "fastica",
     "pca-msp",
@@ -179,6 +278,8 @@ function parseArgs(argv) {
     cmd,
     useStdin: false,
     dataset: null,
+    evalFile: null,
+    labelCol: "",
     monitor: null,
     monitorDataset: null,
     components: null,
@@ -221,6 +322,10 @@ function parseArgs(argv) {
       opts.exclusive = true;
     } else if (arg === "--dataset") {
       opts.dataset = argv[++i];
+    } else if (arg === "--eval") {
+      opts.evalFile = argv[++i];
+    } else if (arg === "--label-col") {
+      opts.labelCol = argv[++i] || "";
     } else if (arg === "--monitor") {
       opts.monitor = argv[++i];
     } else if (arg === "--monitor-dataset") {
@@ -295,19 +400,8 @@ function readPrimaryCsv(opts, core) {
     return { csv: res.csv, consumedPositional: 0 };
   }
   if (opts.useStdin || (opts.positional.length >= 1 && opts.positional[0] === "-")) {
-    let raw;
-    try {
-      raw = fs.readFileSync(0);
-    } catch (err) {
-      console.error(`Failed to read stdin: ${err.message}`);
-      process.exit(2);
-    }
-    if (raw.length === 0) {
-      console.error("Empty stdin CSV input");
-      process.exit(2);
-    }
     return {
-      csv: decodeStrictUtf8(raw, "stdin"),
+      csv: readStrictStdin(),
       consumedPositional: opts.positional[0] === "-" ? 1 : 0,
     };
   }
@@ -353,6 +447,23 @@ function main() {
     const algo = opts.cmd === "pls-nipals" ? "nipals" : "simpls";
     const comps = opts.components !== null ? opts.components : 3;
     const raw = core.pls_run_json(csv, algo, comps, opts.scaling, opts.targets);
+    const parsed = JSON.parse(raw);
+    emitResult(raw + "\n", opts, parsed.ok ? 0 : 2);
+  }
+
+  if (opts.cmd === "pls-da") {
+    const { csv } = readPrimaryCsv(opts, core);
+    const evalCsv = opts.evalFile ? readStrictFile(opts.evalFile) : "";
+    const algo = opts.algo || "simpls";
+    const comps = opts.components !== null ? opts.components : 3;
+    const raw = core.pls_da_run_json(
+      csv,
+      evalCsv,
+      algo,
+      comps,
+      opts.scaling,
+      opts.labelCol
+    );
     const parsed = JSON.parse(raw);
     emitResult(raw + "\n", opts, parsed.ok ? 0 : 2);
   }
@@ -461,7 +572,11 @@ function main() {
     const { csv, consumedPositional } = readPrimaryCsv(opts, core);
     const monCsv = readMonitorCsv(opts, core);
     const comps = opts.components !== null ? opts.components : 3;
-    const outArg = opts.out || (opts.positional.length > consumedPositional ? opts.positional[consumedPositional] : null);
+    const outArg =
+      opts.out ||
+      (opts.positional.length > consumedPositional
+        ? opts.positional[consumedPositional]
+        : null);
     const raw = core.render_svg_text(
       opts.svgMode,
       csv,
@@ -484,7 +599,8 @@ function main() {
   }
 
   if (opts.cmd === "render-html") {
-    const outArg = opts.out || (opts.positional.length >= 1 ? opts.positional[0] : null);
+    const outArg =
+      opts.out || (opts.positional.length >= 1 ? opts.positional[0] : null);
     const raw = core.render_html_report_text(opts.title);
     if (raw.startsWith("{")) {
       process.stdout.write(raw + "\n");

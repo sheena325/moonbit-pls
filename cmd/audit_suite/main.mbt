@@ -289,7 +289,11 @@ fn main {
                   }
                 (Err(e), _) | (_, Err(e)) => emit_err("pls_unit_invariance", e)
               }
-            _ => ()
+            (None, _) | (_, None) =>
+              emit_err(
+                "pls_unit_invariance",
+                @pls.InvalidDimension("Missing Y target in parsed unit CSV"),
+              )
           }
         (Err(e), _) | (_, Err(e)) => emit_err("pls_unit_invariance", e)
       }
@@ -474,5 +478,168 @@ fn main {
         (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) =>
           emit_err("diff_and_audit_gates", e)
       }
+  }
+
+  // Scenario 13: PLS-DA 3-Class Cultivar & Binary Adulteration Classification
+  let cult = @pls.spectral_cultivars_plsda_dataset()
+  let bin_ds = @pls.binary_adulteration_plsda_dataset()
+  match
+    (
+      @pls.fit_pls_da(
+        cult.x,
+        cult.labels,
+        3,
+        algorithm=Simpls,
+        scaling=AutoScale,
+      ),
+      @pls.fit_pls_da(
+        bin_ds.x,
+        bin_ds.labels,
+        2,
+        algorithm=Simpls,
+        scaling=AutoScale,
+      ),
+    ) {
+    (Ok(m_cult), Ok(m_bin)) =>
+      match
+        (
+          @pls.evaluate_pls_da(m_cult, cult.x, cult.labels),
+          @pls.evaluate_pls_da(m_bin, bin_ds.x, bin_ds.labels),
+          m_cult.predict_scores(cult.x),
+          m_bin.predict_scores(bin_ds.x),
+        ) {
+        (Ok(ev_cult), Ok(ev_bin), Ok(sc_cult), Ok(sc_bin)) => {
+          let obj : Json = {
+            "scenario": ToJson::to_json("pls_da_cultivars_and_binary"),
+            "ok": ToJson::to_json(true),
+            "cultivar_x": ToJson::to_json(cult.x),
+            "cultivar_labels": ToJson::to_json(cult.labels),
+            "cultivar_scores": ToJson::to_json(sc_cult),
+            "cultivar_eval": ToJson::to_json(ev_cult),
+            "binary_x": ToJson::to_json(bin_ds.x),
+            "binary_labels": ToJson::to_json(bin_ds.labels),
+            "binary_scores": ToJson::to_json(sc_bin),
+            "binary_eval": ToJson::to_json(ev_bin),
+          }
+          emit_json(obj)
+        }
+        (Err(e), _, _, _)
+        | (_, Err(e), _, _)
+        | (_, _, Err(e), _)
+        | (_, _, _, Err(e)) => emit_err("pls_da_cultivars_and_binary", e)
+      }
+    (Err(e), _) | (_, Err(e)) => emit_err("pls_da_cultivars_and_binary", e)
+  }
+
+  // Scenario 14: 3-Response Multi-Analyte NIR PLS2 & Physical Unit Twin (ABS/G_L vs MABS/UG_L)
+  let ma3 = @pls.nir_multi_analyte_3y_dataset()
+  match (ma3.y, ds1.y) {
+    (Some(y3), Some(y1)) =>
+      match
+        (
+          @pls.fit_pls_simpls(ma3.x, y3, 4, scaling=AutoScale),
+          @pls.fit_pls_nipals(ma3.x, y3, 4, scaling=AutoScale),
+          @pls.format_dataset_csv(
+            ds1,
+            x_unit_out="MABS",
+            y_unit_out="UG_L",
+            crlf=true,
+            utf8_bom=true,
+          ),
+        ) {
+        (Ok(ms3), Ok(mn3), Ok(csv_ugl)) =>
+          match
+            (
+              @pls.audit_pls(ma3.x, y3, ms3),
+              @pls.parse_dataset_csv(csv_ugl),
+              @pls.fit_pls_simpls(ds1.x, y1, 3, scaling=AutoScale),
+            ) {
+            (Ok(cert3), Ok(tbl_ugl), Ok(m_base)) =>
+              match tbl_ugl.y {
+                Some(y_ugl) =>
+                  match
+                    (
+                      @pls.fit_pls_simpls(
+                        tbl_ugl.x,
+                        y_ugl,
+                        3,
+                        scaling=AutoScale,
+                      ),
+                      @pls.cross_validate_pls(
+                        ds1.x,
+                        y1,
+                        3,
+                        algorithm=Simpls,
+                        scaling=AutoScale,
+                        strategy=KFold(4, None),
+                      ),
+                      @pls.cross_validate_pls(
+                        tbl_ugl.x,
+                        y_ugl,
+                        3,
+                        algorithm=Simpls,
+                        scaling=AutoScale,
+                        strategy=KFold(4, None),
+                      ),
+                    ) {
+                    (Ok(m_ugl), Ok(cv_base), Ok(cv_ugl)) =>
+                      match
+                        (
+                          m_base.coef.max_abs_diff(m_ugl.coef),
+                          @pls.audit_pls(ds1.x, y1, m_base),
+                          @pls.audit_pls(tbl_ugl.x, y_ugl, m_ugl),
+                        ) {
+                        (Ok(twin_coef_diff), Ok(ab), Ok(au)) => {
+                          let obj : Json = {
+                            "scenario": ToJson::to_json(
+                              "nir_3y_and_unit_twin_mabs_ugl",
+                            ),
+                            "ok": ToJson::to_json(true),
+                            "x_3y": ToJson::to_json(ma3.x),
+                            "y_3y": ToJson::to_json(y3),
+                            "simpls_3y_coef": ToJson::to_json(ms3.coef),
+                            "nipals_3y_coef": ToJson::to_json(mn3.coef),
+                            "simpls_3y_vip": ToJson::to_json(ms3.vip_scores),
+                            "simpls_3y_r2_y": ToJson::to_json(ms3.r2_y),
+                            "simpls_3y_rmsec": ToJson::to_json(ms3.rmsec),
+                            "simpls_3y_cert": ToJson::to_json(cert3),
+                            "twin_mabs_ugl_coef_diff": ToJson::to_json(
+                              twin_coef_diff,
+                            ),
+                            "twin_mabs_ugl_r2_diff": ToJson::to_json(
+                              @pls.abs_f64(m_base.r2_y - m_ugl.r2_y),
+                            ),
+                            "twin_mabs_ugl_q2_diff": ToJson::to_json(
+                              @pls.abs_f64(cv_base.best_q2 - cv_ugl.best_q2),
+                            ),
+                            "twin_sha256_match": ToJson::to_json(
+                              ab.fingerprint_sha256 == au.fingerprint_sha256,
+                            ),
+                          }
+                          emit_json(obj)
+                        }
+                        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) =>
+                          emit_err("nir_3y_and_unit_twin_mabs_ugl", e)
+                      }
+                    (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) =>
+                      emit_err("nir_3y_and_unit_twin_mabs_ugl", e)
+                  }
+                None =>
+                  emit_err(
+                    "nir_3y_and_unit_twin_mabs_ugl",
+                    @pls.InvalidDimension("Missing Y in parsed mabs/ug_L twin"),
+                  )
+              }
+            (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) =>
+              emit_err("nir_3y_and_unit_twin_mabs_ugl", e)
+          }
+        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) =>
+          emit_err("nir_3y_and_unit_twin_mabs_ugl", e)
+      }
+    (None, _) | (_, None) =>
+      emit_err(
+        "nir_3y_and_unit_twin_mabs_ugl",
+        @pls.InvalidDimension("Missing Y in multi-analyte 3Y dataset"),
+      )
   }
 }

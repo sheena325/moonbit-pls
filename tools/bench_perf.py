@@ -51,7 +51,7 @@ def main() -> int:
     if not args.json:
         print(
             f"Release end-to-end benchmark: cmd/audit_suite "
-            f"(12 chemometrics/BSS/MSP scenarios incl. wide NIR SIMPLS/NIPALS, K-fold+LOO CV, FastICA 3 contrasts, PCA-MSP; median of {args.runs} runs)"
+            f"(14 chemometrics/PLS-DA/BSS/MSP scenarios incl. wide NIR SIMPLS/NIPALS, 3-response PLS2, PLS-DA, K-fold+LOO CV, FastICA 3 contrasts, PCA-MSP; median of {args.runs} runs)"
         )
 
     for target in ("js", "wasm-gc", "native"):

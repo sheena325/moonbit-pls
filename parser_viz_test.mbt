@@ -160,13 +160,24 @@ test "viz: offline HTML5 chemometrics report embeds all 3 SVGs and escapes title
 ///|
 test "datasets: catalog lookup and fail-closed unknown dataset" {
   let names = @pls.available_datasets()
-  assert_eq(names.length(), 5)
-  for name in names {
+  assert_eq(names.length(), 8)
+  for
+    name in [
+      "nir_wide", "nir_3y", "pls1_calib", "cocktail_ica", "reactor_train", "reactor_monitor",
+    ] {
     let ds = @pls.dataset_by_name(name).unwrap()
     assert_true(ds.x.rows >= 12)
+  }
+  for name in ["spectral_cultivars", "binary_adulteration"] {
+    let lds = @pls.labeled_dataset_by_name(name).unwrap()
+    assert_true(lds.x.rows >= 30)
   }
   match @pls.dataset_by_name("nonexistent_dataset") {
     Err(InvalidParameters(_)) => ()
     _ => fail("Expected InvalidParameters on unknown dataset name")
+  }
+  match @pls.labeled_dataset_by_name("nonexistent_plsda") {
+    Err(InvalidParameters(_)) => ()
+    _ => fail("Expected InvalidParameters on unknown PLS-DA dataset name")
   }
 }

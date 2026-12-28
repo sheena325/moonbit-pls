@@ -106,11 +106,11 @@ fn opt_q2_threshold(v : Double) -> Double? {
 }
 
 ///|
-/// Return CSV representation and metadata for a built-in benchmark dataset.
+/// Return CSV representation and metadata for a built-in benchmark dataset
+/// (regression, FastICA, PCA-MSP, or labeled PLS-DA).
 #export_name("dataset_csv_json")
 pub fn dataset_csv_json(name : String) -> String {
   match @pls.dataset_by_name(name) {
-    Err(e) => error_envelope(e).stringify()
     Ok(tbl) =>
       match @pls.format_dataset_csv(tbl) {
         Err(e) => error_envelope(e).stringify()
@@ -131,7 +131,100 @@ pub fn dataset_csv_json(name : String) -> String {
           out.stringify()
         }
       }
+    Err(e_num) =>
+      match @pls.labeled_dataset_by_name(name) {
+        Ok(ltbl) =>
+          match @pls.format_pls_da_csv(ltbl) {
+            Err(e) => error_envelope(e).stringify()
+            Ok(csv) => {
+              let out : Json = {
+                "ok": ToJson::to_json(true),
+                "schema": ToJson::to_json(SCHEMA_V1),
+                "dataset": ToJson::to_json(name),
+                "n_samples": ToJson::to_json(ltbl.x.rows),
+                "n_features": ToJson::to_json(ltbl.x.cols),
+                "n_targets": ToJson::to_json(0),
+                "label_col": ToJson::to_json(ltbl.label_col_name),
+                "csv": ToJson::to_json(csv),
+              }
+              out.stringify()
+            }
+          }
+        Err(_e_lbl) => error_envelope(e_num).stringify()
+      }
   }
+}
+
+///|
+/// Fit and evaluate `PLS-DA` (Partial Least Squares Discriminant Analysis) on labeled CSV data.
+#export_name("pls_da_run_json")
+pub fn pls_da_run_json(
+  train_csv : String,
+  eval_csv : String,
+  algorithm : String,
+  n_components : Int32,
+  scaling : String,
+  label_col : String,
+) -> String {
+  let algo = match parse_pls_algo(algorithm) {
+    Ok(a) => a
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let sc = match parse_scaling(scaling) {
+    Ok(s) => s
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let lbl_opt : String? = if label_col.trim().length() > 0 {
+    Some(label_col.trim().to_owned())
+  } else {
+    None
+  }
+  let tr_tbl = match @pls.parse_pls_da_csv(train_csv, label_col=lbl_opt) {
+    Ok(t) => t
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let model = match
+    @pls.fit_pls_da(
+      tr_tbl.x,
+      tr_tbl.labels,
+      n_components,
+      algorithm=algo,
+      scaling=sc,
+    ) {
+    Ok(m) => m
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let (eval_x, eval_labels) = if eval_csv.trim().length() > 0 {
+    match @pls.parse_pls_da_csv(eval_csv, label_col=lbl_opt) {
+      Ok(et) => (et.x, et.labels)
+      Err(e) => return error_envelope(e).stringify()
+    }
+  } else {
+    (tr_tbl.x, tr_tbl.labels)
+  }
+  let pred = match @pls.predict_pls_da(model, eval_x) {
+    Ok(p) => p
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let eval_res = match @pls.evaluate_pls_da(model, eval_x, eval_labels) {
+    Ok(ev) => ev
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let out : Json = {
+    "ok": ToJson::to_json(true),
+    "schema": ToJson::to_json(SCHEMA_V1),
+    "algorithm": ToJson::to_json(model.algorithm.to_string()),
+    "scaling": ToJson::to_json(model.scaling.to_string()),
+    "n_samples": ToJson::to_json(model.n_samples),
+    "n_features": ToJson::to_json(model.n_features),
+    "n_classes": ToJson::to_json(model.n_classes),
+    "n_components": ToJson::to_json(model.n_components),
+    "class_labels": ToJson::to_json(model.class_labels),
+    "vip_scores": ToJson::to_json(model.pls.vip_scores),
+    "prediction": ToJson::to_json(pred),
+    "evaluation": ToJson::to_json(eval_res),
+  }
+  out.stringify()
 }
 
 ///|
@@ -608,7 +701,13 @@ fn parse_snapshot_obj(
             )
         }
       }
-    _ => ()
+    None => ()
+    Some(_) =>
+      return Err(
+        @pls.InvalidParameters(
+          "Snapshot 'feature_names' must be a JSON array of strings",
+        ),
+      )
   }
   let vip_scores : Array[Double] = []
   match src.get("vip_scores") {

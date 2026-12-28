@@ -305,6 +305,76 @@ def main() -> int:
         assert j["ok"] is False and j["schema"] == "moonbit.pls.v1"
         ok("unknown --dataset exits 2 with schema error envelope")
 
+        # 31. pls-da 3-class cultivar classification on examples/spectral_cultivars_plsda.csv
+        p = run_cli(["pls-da", "-a", "3", str(ROOT / "examples" / "spectral_cultivars_plsda.csv")])
+        assert p.returncode == 0, p.stderr.decode()
+        j = json.loads(p.stdout.decode("utf-8"))
+        assert j["ok"] is True and j["n_classes"] == 3
+        assert j["evaluation"]["accuracy"] >= 0.94
+        assert j["evaluation"]["macro_f1"] >= 0.94
+        assert j["evaluation"].get("binary_roc_auc") is None
+        ok("pls-da 3-class cultivar classification on spectral_cultivars_plsda.csv")
+
+        # 32. pls-da binary adulteration with exact binary ROC-AUC
+        p = run_cli(["pls-da", "-a", "2", "--dataset", "binary_adulteration"])
+        assert p.returncode == 0, p.stderr.decode()
+        j = json.loads(p.stdout.decode("utf-8"))
+        assert j["ok"] is True and j["n_classes"] == 2
+        assert j["evaluation"]["binary_roc_auc"] > 0.97
+        ok("pls-da binary classification with exact binary ROC-AUC")
+
+        # 33. Multi-analyte 3-response PLS2 on examples/nir_multi_analyte_3y.csv
+        p = run_cli(["pls-simpls", "-a", "4", str(ROOT / "examples" / "nir_multi_analyte_3y.csv")])
+        assert p.returncode == 0, p.stderr.decode()
+        j = json.loads(p.stdout.decode("utf-8"))
+        assert j["ok"] is True and j["n_targets"] == 3 and j["r2_y"] > 0.99
+        assert j["audit"]["certified"] is True
+        ok("pls-simpls 3-response NIR calibration (nir_multi_analyte_3y.csv)")
+
+        # 34. Physical unit invariance twin (mabs / ug/L CSV vs canonical ABS / G_L)
+        p_si = run_cli(["pls-simpls", "-a", "3", "--dataset", "pls1_calib"])
+        p_tw = run_cli(["pls-simpls", "-a", "3", str(ROOT / "examples" / "nir_unit_twin_mabs_ugl.csv")])
+        assert p_si.returncode == 0 and p_tw.returncode == 0
+        j_si = json.loads(p_si.stdout.decode("utf-8"))
+        j_tw = json.loads(p_tw.stdout.decode("utf-8"))
+        assert max(abs(a - b) for a, b in zip(j_si["coef"]["data"], j_tw["coef"]["data"])) < 1e-12
+        assert j_si["audit"]["fingerprint_sha256"] == j_tw["audit"]["fingerprint_sha256"]
+        ok("physical unit invariance twin (mabs + ug/L) matches SI (< 1e-12, identical SHA-256)")
+
+        # 35. UTF-16 LE BOM + UTF-16 BE BOM + CRLF on stdin & file input, plus truncated UTF-16 rejection
+        nir_txt = (ROOT / "examples" / "nir_wide_calibration.csv").read_text(encoding="utf-8").replace("\n", "\r\n")
+        u16le = b"\xff\xfe" + nir_txt.encode("utf-16-le")
+        u16be = b"\xfe\xff" + nir_txt.encode("utf-16-be")
+        p_le = run_cli(["pls-simpls", "-a", "4", "--stdin"], stdin_bytes=u16le)
+        u16be_file = tmp / "nir_utf16be.csv"
+        u16be_file.write_bytes(u16be)
+        p_be = run_cli(["pls-simpls", "-a", "4", str(u16be_file)])
+        assert p_le.returncode == 0 and p_be.returncode == 0
+        j_le = json.loads(p_le.stdout.decode("utf-8"))
+        j_be = json.loads(p_be.stdout.decode("utf-8"))
+        assert j_le["audit"]["fingerprint_sha256"] == j_be["audit"]["fingerprint_sha256"]
+        p_trunc = run_cli(["pls-simpls", "--stdin"], stdin_bytes=b"\xff\xfe\x41")
+        assert p_trunc.returncode == 2
+        ok("UTF-16 LE/BE BOM + CRLF accepted identically and truncated UTF-16 exits 2")
+
+        # 36. Oversized > 16 MiB input fails closed with exit 2 (MAX_INPUT_BYTES guard)
+        huge_file = tmp / "oversized.csv"
+        with huge_file.open("wb") as fh:
+            fh.seek(16 * 1024 * 1024 + 64)
+            fh.write(b"\n")
+        p_huge = run_cli(["pls-simpls", str(huge_file)])
+        assert p_huge.returncode == 2
+        assert b"exceeds maximum allowed size" in p_huge.stderr
+        ok("oversized input (> 16 MiB) fails closed with exit 2")
+
+        # 37. pls-da unknown --label-col fails closed with exit 2
+        p_bad_col = run_cli([
+            "pls-da", "--label-col", "nonexistent_label",
+            str(ROOT / "examples" / "spectral_cultivars_plsda.csv"),
+        ])
+        assert p_bad_col.returncode == 2
+        ok("pls-da unknown --label-col fails closed with exit 2")
+
     print(f"PASS All {passed} Node.js CLI consumer contract tests passed!")
     return 0
 

@@ -326,16 +326,202 @@ pub fn reactor_msp_dataset() -> ReactorMspBundle {
 }
 
 ///|
-/// List names of all built-in benchmark datasets addressable via CLI `--dataset`.
-pub fn available_datasets() -> Array[String] {
-  ["nir_wide", "pls1_calib", "cocktail_ica", "reactor_train", "reactor_monitor"]
+/// Built-in Tier-1 synthetic **Multi-Analyte 3-Response NIR Spectral Calibration (`PLS2`)**
+/// dataset (`n = 36, p = 32, m = 3`: `y_moisture`, `y_protein`, `y_fat` in `G_L`, `# X_UNIT: ABS`).
+/// Models overlapping NIR absorption bands (`1200-2440 nm`) for moisture (`1450/1940 nm`),
+/// protein (`1510/2180 nm`), and lipid/fat (`1725/2310 nm`) plus multiplicative baseline scatter.
+pub fn nir_multi_analyte_3y_dataset() -> DatasetTable {
+  let n = 36
+  let p = 32
+  let m = 3
+  let rng = SplitMix64::new(2026122805UL)
+
+  let x_names : Array[String] = []
+  let wls = Array::make(p, 0.0)
+  for j in 0..<p {
+    let wl = 1200 + j * 40
+    wls[j] = wl.to_double()
+    x_names.push("wl_" + wl.to_string() + "nm")
+  }
+  let y_names = ["y_moisture", "y_protein", "y_fat"]
+  let sample_ids = Array::makei(n, fn(i) { "MA_" + (i + 1).to_string() })
+
+  let sp_m = Array::make(p, 0.0)
+  let sp_p = Array::make(p, 0.0)
+  let sp_f = Array::make(p, 0.0)
+  let sp_b = Array::make(p, 0.0)
+  for j in 0..<p {
+    let wl = wls[j]
+    let dm1 = (wl - 1450.0) / 80.0
+    let dm2 = (wl - 1940.0) / 90.0
+    sp_m[j] = 0.85 * @math.exp(-0.5 * dm1 * dm1) +
+      1.2 * @math.exp(-0.5 * dm2 * dm2)
+    let dp1 = (wl - 1510.0) / 70.0
+    let dp2 = (wl - 2180.0) / 85.0
+    sp_p[j] = 0.55 * @math.exp(-0.5 * dp1 * dp1) +
+      1.1 * @math.exp(-0.5 * dp2 * dp2)
+    let df1 = (wl - 1725.0) / 75.0
+    let df2 = (wl - 2310.0) / 80.0
+    sp_f[j] = 0.95 * @math.exp(-0.5 * df1 * df1) +
+      1.05 * @math.exp(-0.5 * df2 * df2)
+    sp_b[j] = 0.10 + 0.07 * (wl - 1200.0) / 1240.0
+  }
+
+  let x_data = Array::make(n * p, 0.0)
+  let y_data = Array::make(n * m, 0.0)
+  for i in 0..<n {
+    let cm = 6.0 + 16.0 * rng.next_uniform()
+    let cp = 5.0 + 12.0 * rng.next_uniform()
+    let cf = 2.0 + 9.0 * rng.next_uniform()
+    let sc = 0.85 + 0.30 * rng.next_uniform()
+    y_data[i * m + 0] = cm + 0.18 * rng.next_gaussian()
+    y_data[i * m + 1] = cp + 0.15 * rng.next_gaussian()
+    y_data[i * m + 2] = cf + 0.12 * rng.next_gaussian()
+    for j in 0..<p {
+      x_data[i * p + j] = 0.04 * cm * sp_m[j] +
+        0.045 * cp * sp_p[j] +
+        0.05 * cf * sp_f[j] +
+        sc * sp_b[j] +
+        0.004 * rng.next_gaussian()
+    }
+  }
+  {
+    x: { rows: n, cols: p, data: x_data, },
+    y: Some({ rows: n, cols: m, data: y_data, }),
+    x_names,
+    y_names,
+    sample_ids,
+    x_unit: "ABS",
+    y_unit: "G_L",
+    x_unit_scale: 1.0,
+    y_unit_scale: 1.0,
+  }
 }
 
 ///|
-/// Retrieve a built-in benchmark dataset by canonical name.
+/// Built-in Tier-1 synthetic **3-Class Spectral Cultivar Classification (`PLS-DA`)**
+/// dataset (`n = 36` = 12 samples x 3 cultivars `Arabica`, `Robusta`, `Liberica`, `p = 18` NIR bands).
+pub fn spectral_cultivars_plsda_dataset() -> LabeledDatasetTable {
+  let n_per = 12
+  let n = n_per * 3
+  let p = 18
+  let rng = SplitMix64::new(2026122806UL)
+
+  let x_names = Array::makei(p, fn(j) {
+    "wl_" + (1300 + j * 60).to_string() + "nm"
+  })
+  let class_names = ["Arabica", "Robusta", "Liberica"]
+  let centers_a = [1480.0, 1740.0, 2140.0]
+  let centers_b = [1540.0, 1920.0, 2240.0]
+  let centers_c = [1640.0, 2020.0, 2320.0]
+
+  let x_data = Array::make(n * p, 0.0)
+  let labels : Array[String] = []
+  let sample_ids : Array[String] = []
+
+  for c in 0..<3 {
+    let peaks = if c == 0 {
+      centers_a
+    } else if c == 1 {
+      centers_b
+    } else {
+      centers_c
+    }
+    for rep in 0..<n_per {
+      let row = c * n_per + rep
+      labels.push(class_names[c])
+      sample_ids.push("CV_" + (row + 1).to_string())
+      let amp1 = 0.85 + 0.25 * rng.next_uniform()
+      let amp2 = 0.75 + 0.25 * rng.next_uniform()
+      let amp3 = 0.80 + 0.25 * rng.next_uniform()
+      let base_off = 0.12 + 0.05 * rng.next_uniform()
+      for j in 0..<p {
+        let wl = (1300 + j * 60).to_double()
+        let g1 = @math.exp(
+          -0.5 * ((wl - peaks[0]) / 110.0) * ((wl - peaks[0]) / 110.0),
+        )
+        let g2 = @math.exp(
+          -0.5 * ((wl - peaks[1]) / 120.0) * ((wl - peaks[1]) / 120.0),
+        )
+        let g3 = @math.exp(
+          -0.5 * ((wl - peaks[2]) / 115.0) * ((wl - peaks[2]) / 115.0),
+        )
+        x_data[row * p + j] = base_off +
+          0.55 * amp1 * g1 +
+          0.65 * amp2 * g2 +
+          0.50 * amp3 * g3 +
+          0.035 * rng.next_gaussian()
+      }
+    }
+  }
+  {
+    x: { rows: n, cols: p, data: x_data, },
+    labels,
+    x_names,
+    label_col_name: "cultivar",
+    sample_ids,
+    x_unit: "ABS",
+    x_unit_scale: 1.0,
+  }
+}
+
+///|
+/// Built-in Tier-1 synthetic **Binary Spectral Adulteration (`PLS-DA`)** dataset
+/// (`n = 30` = 15 `Authentic` + 15 `Adulterated`, `p = 14` bands) for exact binary ROC-AUC verification.
+pub fn binary_adulteration_plsda_dataset() -> LabeledDatasetTable {
+  let n_per = 15
+  let n = n_per * 2
+  let p = 14
+  let rng = SplitMix64::new(2026122807UL)
+  let x_names = Array::makei(p, fn(j) { "band_" + (j + 1).to_string() })
+  let x_data = Array::make(n * p, 0.0)
+  let labels : Array[String] = []
+  let sample_ids : Array[String] = []
+
+  for cls in 0..<2 {
+    let lbl = if cls == 0 { "Authentic" } else { "Adulterated" }
+    for rep in 0..<n_per {
+      let row = cls * n_per + rep
+      labels.push(lbl)
+      sample_ids.push("BIN_" + (row + 1).to_string())
+      let common = rng.next_gaussian()
+      let shift = if cls == 0 { -0.85 } else { 0.85 }
+      for j in 0..<p {
+        let jf = j.to_double()
+        let load = if j < 7 { 0.45 } else { -0.35 }
+        x_data[row * p + j] = 1.0 +
+          0.35 * common * (0.6 + 0.05 * jf) +
+          shift * load +
+          0.35 * rng.next_gaussian()
+      }
+    }
+  }
+  {
+    x: { rows: n, cols: p, data: x_data, },
+    labels,
+    x_names,
+    label_col_name: "class",
+    sample_ids,
+    x_unit: "ABS",
+    x_unit_scale: 1.0,
+  }
+}
+
+///|
+/// List names of all built-in benchmark datasets addressable via CLI `--dataset`.
+pub fn available_datasets() -> Array[String] {
+  [
+    "nir_wide", "nir_3y", "pls1_calib", "cocktail_ica", "reactor_train", "reactor_monitor",
+    "spectral_cultivars", "binary_adulteration",
+  ]
+}
+
+///|
+/// Retrieve a built-in numeric regression/unmixing/monitoring dataset by canonical name.
 pub fn dataset_by_name(name : String) -> Result[DatasetTable, PlsError] {
   match name.trim().to_lower() {
     "nir_wide" | "nir_wide_calibration" => Ok(nir_wide_calibration_dataset())
+    "nir_3y" | "nir_multi_analyte_3y" => Ok(nir_multi_analyte_3y_dataset())
     "pls1_calib" | "pls1" => Ok(pls1_single_response_dataset())
     "cocktail_ica" | "cocktail_party" => Ok(cocktail_party_ica_dataset().mixed)
     "reactor_train" => Ok(reactor_msp_dataset().train)
@@ -345,7 +531,27 @@ pub fn dataset_by_name(name : String) -> Result[DatasetTable, PlsError] {
         InvalidParameters(
           "Unknown dataset '" +
           name +
-          "'; available: nir_wide, pls1_calib, cocktail_ica, reactor_train, reactor_monitor",
+          "'; available: nir_wide, nir_3y, pls1_calib, cocktail_ica, reactor_train, reactor_monitor",
+        ),
+      )
+  }
+}
+
+///|
+/// Retrieve a built-in labeled `PLS-DA` classification dataset by canonical name.
+pub fn labeled_dataset_by_name(
+  name : String,
+) -> Result[LabeledDatasetTable, PlsError] {
+  match name.trim().to_lower() {
+    "spectral_cultivars" | "cultivars" => Ok(spectral_cultivars_plsda_dataset())
+    "binary_adulteration" | "adulteration" =>
+      Ok(binary_adulteration_plsda_dataset())
+    _ =>
+      Err(
+        InvalidParameters(
+          "Unknown PLS-DA dataset '" +
+          name +
+          "'; available: spectral_cultivars, binary_adulteration",
         ),
       )
   }

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Direct cross-verification of moonbit-pls against upstream scikit-learn
-(`sklearn.cross_decomposition.PLSRegression` and `sklearn.decomposition.FastICA`).
+(`sklearn.cross_decomposition.PLSRegression`, `sklearn.decomposition.FastICA`,
+and `sklearn.metrics` for PLS-DA confusion matrix, macro-F1, and ROC-AUC).
 
 Executed strictly offline in verification/ and GitHub Actions CI.
 """
@@ -14,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.cross_decomposition import PLSRegression
 from sklearn.decomposition import FastICA
+from sklearn.metrics import confusion_matrix, f1_score, roc_auc_score
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,11 +40,12 @@ def load_suite_js() -> dict[str, dict]:
         if s.startswith("{"):
             rec = json.loads(s)
             out[rec["scenario"]] = rec
+    assert len(out) == 14, f"Expected 14 audit_suite scenarios, got {len(out)}"
     return out
 
 
 def match_rows_max_err(A: np.ndarray, B: np.ndarray) -> float:
-    """Compare two orthonormal matrices up to row permutation and sign flips."""
+    """Compare two matrices up to row permutation and sign flips."""
     c = A.shape[0]
     used = set()
     max_err = 0.0
@@ -67,7 +70,7 @@ def main() -> int:
     s1 = suite["pls1_nipals_autoscale"]
     X1, Y1 = to_mat(s1["x"]), to_mat(s1["y"])
     sk1 = PLSRegression(n_components=3, scale=True, max_iter=500, tol=1e-12).fit(X1, Y1)
-    y_pred_sk1 = sk1.predict(X1).reshape(Y1.shape)
+    y_pred_sk1 = np.asarray(sk1.predict(X1), dtype=np.float64).reshape(Y1.shape)
     e1 = float(np.max(np.abs(to_mat(s1["y_pred"]) - y_pred_sk1)))
     assert e1 < 1e-10, f"PLS1 AutoScale prediction diff vs sklearn: {e1}"
     max_err = max(max_err, e1)
@@ -77,7 +80,8 @@ def main() -> int:
     s3 = suite["pls1_meancenter"]
     sk3 = PLSRegression(n_components=3, scale=False, max_iter=500, tol=1e-12).fit(X1, Y1)
     y_pred_m3 = X1 @ to_mat(s3["coef_nipals"]) + np.array(s3["intercept_nipals"])
-    e3 = float(np.max(np.abs(y_pred_m3 - sk3.predict(X1).reshape(Y1.shape))))
+    y_pred_sk3 = np.asarray(sk3.predict(X1), dtype=np.float64).reshape(Y1.shape)
+    e3 = float(np.max(np.abs(y_pred_m3 - y_pred_sk3)))
     assert e3 < 1e-10, f"PLS1 MeanCenter prediction diff vs sklearn: {e3}"
     max_err = max(max_err, e3)
     print(f"  [PASS] PLS1 NIPALS MeanCenter vs sklearn.PLSRegression:  max_pred_err = {e3:.3e}")
@@ -86,13 +90,26 @@ def main() -> int:
     s5 = suite["pls2_nipals_nir_wide"]
     Xn, Yn = to_mat(s5["x"]), to_mat(s5["y"])
     sk5 = PLSRegression(n_components=4, scale=True, max_iter=500, tol=1e-12).fit(Xn, Yn)
-    y_pred_sk5 = sk5.predict(Xn).reshape(Yn.shape)
+    y_pred_sk5 = np.asarray(sk5.predict(Xn), dtype=np.float64).reshape(Yn.shape)
     e5 = float(np.max(np.abs(to_mat(s5["y_pred"]) - y_pred_sk5)))
     assert e5 < 1e-10, f"Wide NIR PLS2 prediction diff vs sklearn: {e5}"
     max_err = max(max_err, e5)
     print(f"  [PASS] Wide NIR PLS2 (p=40>n=28) vs sklearn:             max_pred_err = {e5:.3e}")
 
-    # 4. FastICA Parallel LogCosh vs sklearn FastICA(whiten='unit-variance')
+    # 4. Multi-analyte 3-response NIR PLS2 (m=3) vs sklearn PLSRegression(n_components=4)
+    s14 = suite["nir_3y_and_unit_twin_mabs_ugl"]
+    X3, Y3 = to_mat(s14["x_3y"]), to_mat(s14["y_3y"])
+    sk14 = PLSRegression(n_components=4, scale=True, max_iter=500, tol=1e-12).fit(X3, Y3)
+    y_pred_m14 = X3 @ to_mat(s14["nipals_3y_coef"]) + (
+        Y3.mean(axis=0) - X3.mean(axis=0) @ to_mat(s14["nipals_3y_coef"])
+    )
+    y_pred_sk14 = np.asarray(sk14.predict(X3), dtype=np.float64).reshape(Y3.shape)
+    e14 = float(np.max(np.abs(y_pred_m14 - y_pred_sk14)))
+    assert e14 < 1e-10, f"3-response NIR PLS2 prediction diff vs sklearn: {e14}"
+    max_err = max(max_err, e14)
+    print(f"  [PASS] 3-Response NIR PLS2 (m=3) vs sklearn:             max_pred_err = {e14:.3e}")
+
+    # 5. FastICA Parallel LogCosh vs sklearn FastICA(whiten='unit-variance')
     s9 = suite["fastica_parallel_logcosh"]
     X_ica = to_mat(s9["x"])
     W_init = to_mat(s9["w_init"])
@@ -105,11 +122,32 @@ def main() -> int:
         tol=1e-11,
         w_init=W_init,
     ).fit(X_ica)
-    # Compare total unmixing matrices up to row permutation and sign
     e9 = match_rows_max_err(to_mat(s9["unmixing"]), sk_ica.components_)
     assert e9 < 1e-9, f"FastICA unmixing diff vs sklearn: {e9}"
     max_err = max(max_err, e9)
     print(f"  [PASS] FastICA Parallel LogCosh vs sklearn.FastICA:      max_unmix_err = {e9:.3e}")
+
+    # 6. PLS-DA confusion matrix, macro-F1, and exact binary ROC-AUC vs sklearn.metrics
+    s13 = suite["pls_da_cultivars_and_binary"]
+    for prefix, is_bin in (("cultivar", False), ("binary", True)):
+        labels = s13[f"{prefix}_labels"]
+        classes = sorted(set(labels))
+        scores = to_mat(s13[f"{prefix}_scores"])
+        pred_lbls = [classes[int(i)] for i in np.argmax(scores, axis=1)]
+        ev = s13[f"{prefix}_eval"]
+        cm_sk = confusion_matrix(labels, pred_lbls, labels=classes).tolist()
+        assert ev["confusion_matrix"] == cm_sk, f"{prefix} confusion matrix mismatch"
+        f1_sk = float(f1_score(labels, pred_lbls, labels=classes, average="macro"))
+        e_f1 = abs(ev["macro_f1"] - f1_sk)
+        assert e_f1 < 1e-12, f"{prefix} macro-F1 mismatch: {e_f1}"
+        max_err = max(max_err, e_f1)
+        if is_bin:
+            y_true_bin = np.array([1 if lbl == classes[1] else 0 for lbl in labels])
+            auc_sk = float(roc_auc_score(y_true_bin, scores[:, 1] - scores[:, 0]))
+            e_auc = abs(ev["binary_roc_auc"] - auc_sk)
+            assert e_auc < 1e-12, f"binary ROC-AUC mismatch vs sklearn: {e_auc}"
+            max_err = max(max_err, e_auc)
+    print("  [PASS] PLS-DA confusion matrix, macro-F1 & ROC-AUC vs sklearn.metrics")
 
     print(f"\nPASS Cross-verified directly against upstream scikit-learn (max_err={max_err:.3e})")
     return 0
