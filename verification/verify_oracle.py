@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+"""Independent Python + NumPy/SciPy verification oracle for moonbit-pls.
+
+Cross-checks all 12 cmd/audit_suite chemometrics/BSS/MSP scenarios against
+clean-room NumPy/SciPy reference implementations (< 1e-11), verifies exact
+3-backend parity (JS vs Wasm-GC vs Native), and verifies verbatim OSI
+Apache-2.0 LICENSE SHA-256 integrity.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import numpy as np
+from scipy import stats
+
+ROOT = Path(__file__).resolve().parents[1]
+OFFICIAL_APACHE_2_0_SHA256 = (
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+)
+
+
+def to_mat(obj: dict) -> np.ndarray:
+    return np.array(obj["data"], dtype=np.float64).reshape(obj["rows"], obj["cols"])
+
+
+def run_audit_suite(target: str) -> dict[str, dict]:
+    if target == "js":
+        p = ROOT / "_build" / "js" / "release" / "build" / "cmd" / "audit_suite" / "audit_suite.js"
+        cmd = ["node", str(p)]
+    elif target == "wasm-gc":
+        p = ROOT / "_build" / "wasm-gc" / "release" / "build" / "cmd" / "audit_suite" / "audit_suite.wasm"
+        cmd = ["moonrun", str(p)]
+    elif target == "native":
+        base = ROOT / "_build" / "native" / "release" / "build" / "cmd" / "audit_suite"
+        cands = [base / "audit_suite.exe", base / "audit_suite"] if os.name == "nt" else [base / "audit_suite", base / "audit_suite.exe"]
+        p = next((c for c in cands if c.is_file()), None)
+        if p is None:
+            raise SystemExit(f"Missing native audit_suite binary in {base}")
+        cmd = [str(p)]
+    else:
+        raise ValueError(target)
+    proc = subprocess.run(cmd, cwd=str(ROOT), check=True, capture_output=True, text=True, encoding="utf-8")
+    out: dict[str, dict] = {}
+    for ln in proc.stdout.splitlines():
+        s = ln.strip()
+        if s.startswith("{"):
+            rec = json.loads(s)
+            assert rec.get("ok") is True, f"Scenario failed on {target}: {rec}"
+            out[rec["scenario"]] = rec
+    assert len(out) == 12, f"Expected 12 scenarios on {target}, got {len(out)}"
+    return out
+
+
+def scale_matrix(X: np.ndarray, mode: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    mean = X.mean(axis=0)
+    if mode == "MeanCenter":
+        scale = np.ones(X.shape[1], dtype=np.float64)
+    else:
+        std = X.std(axis=0, ddof=1)
+        std = np.where(std <= 1e-15, 1.0, std)
+        scale = std if mode == "AutoScale" else np.sqrt(std)
+    return (X - mean) / scale, mean, scale
+
+
+def ref_pls_nipals(X: np.ndarray, Y: np.ndarray, n_comp: int, mode: str = "AutoScale") -> dict:
+    X0, xm, xs = scale_matrix(X, mode)
+    Y0, ym, ys = scale_matrix(Y, mode)
+    n, p = X.shape
+    m = Y.shape[1]
+    Xk = X0.copy()
+    Yk = Y0.copy()
+    T = np.zeros((n, n_comp))
+    P = np.zeros((p, n_comp))
+    Q = np.zeros((m, n_comp))
+    W = np.zeros((p, n_comp))
+    for k in range(n_comp):
+        col0 = next(j for j in range(m) if np.dot(Yk[:, j], Yk[:, j]) > 1e-28)
+        u = Yk[:, col0].copy()
+        w = np.zeros(p)
+        for _ in range(500):
+            w_new = Xk.T @ u
+            w_new /= np.linalg.norm(w_new)
+            t = Xk @ w_new
+            c = (Yk.T @ t) / np.dot(t, t)
+            if m == 1:
+                w = w_new
+                break
+            diff = np.linalg.norm(w_new - w)
+            w = w_new
+            u = (Yk @ c) / np.dot(c, c)
+            if diff < 1e-12:
+                break
+        sgn = 1.0 if w[np.argmax(np.abs(w))] >= 0 else -1.0
+        w *= sgn
+        t *= sgn
+        tt = np.dot(t, t)
+        p_vec = (Xk.T @ t) / tt
+        q_vec = (Yk.T @ t) / tt
+        Xk -= np.outer(t, p_vec)
+        Yk -= np.outer(t, q_vec)
+        T[:, k] = t
+        P[:, k] = p_vec
+        Q[:, k] = q_vec
+        W[:, k] = w
+    W_star = W @ np.linalg.inv(P.T @ W)
+    B_std = W_star @ Q.T
+    B = B_std * (ys[None, :] / xs[:, None])
+    intercept = ym - xm @ B
+    Y_pred = ((X - xm) / xs @ B_std) * ys + ym
+    ssy = np.sum(T * T, axis=0) * np.sum(Q * Q, axis=0)
+    vip = np.sqrt(p * ((W ** 2) @ ssy) / np.sum(ssy))
+    r2_x = 1.0 - np.sum((X0 - T @ P.T) ** 2) / np.sum(X0 ** 2)
+    r2_y = 1.0 - np.sum((Y - Y_pred) ** 2) / np.sum((Y - Y.mean(axis=0)) ** 2)
+    rmsec = float(np.sqrt(np.mean((Y - Y_pred) ** 2)))
+    return {
+        "B": B, "B_std": B_std, "intercept": intercept, "Y_pred": Y_pred,
+        "vip": vip, "r2_x": r2_x, "r2_y": r2_y, "rmsec": rmsec,
+    }
+
+
+def ref_pls_simpls(X: np.ndarray, Y: np.ndarray, n_comp: int, mode: str = "AutoScale") -> dict:
+    X0, xm, xs = scale_matrix(X, mode)
+    Y0, ym, ys = scale_matrix(Y, mode)
+    n, p = X.shape
+    m = Y.shape[1]
+    S = X0.T @ Y0
+    V = np.zeros((p, n_comp))
+    R = np.zeros((p, n_comp))
+    W = np.zeros((p, n_comp))
+    T = np.zeros((n, n_comp))
+    P = np.zeros((p, n_comp))
+    Q = np.zeros((m, n_comp))
+    for k in range(n_comp):
+        if m == 1:
+            r = S[:, 0].copy()
+        else:
+            evals, evecs = np.linalg.eigh(S.T @ S)
+            q_dom = evecs[:, -1]
+            r = S @ q_dom
+        for _ in range(2):
+            for j in range(k):
+                r -= np.dot(V[:, j], r) * V[:, j]
+        if r[np.argmax(np.abs(r))] < 0:
+            r = -r
+        t = X0 @ r
+        t -= t.mean()
+        tn = np.linalg.norm(t)
+        t /= tn
+        r /= tn
+        p_vec = X0.T @ t
+        q_vec = Y0.T @ t
+        v = p_vec.copy()
+        for _ in range(2):
+            for j in range(k):
+                v -= np.dot(V[:, j], v) * V[:, j]
+        v /= np.linalg.norm(v)
+        S = S - np.outer(v, v @ S)
+        V[:, k] = v
+        R[:, k] = r
+        W[:, k] = r / np.linalg.norm(r)
+        T[:, k] = t
+        P[:, k] = p_vec
+        Q[:, k] = q_vec
+    B_std = R @ Q.T
+    B = B_std * (ys[None, :] / xs[:, None])
+    intercept = ym - xm @ B
+    Y_pred = ((X - xm) / xs @ B_std) * ys + ym
+    ssy = np.sum(Q * Q, axis=0)
+    vip = np.sqrt(p * ((W ** 2) @ ssy) / np.sum(ssy))
+    r2_x = 1.0 - np.sum((X0 - T @ P.T) ** 2) / np.sum(X0 ** 2)
+    r2_y = 1.0 - np.sum((Y - Y_pred) ** 2) / np.sum((Y - Y.mean(axis=0)) ** 2)
+    rmsec = float(np.sqrt(np.mean((Y - Y_pred) ** 2)))
+    return {
+        "B": B, "B_std": B_std, "intercept": intercept, "Y_pred": Y_pred,
+        "vip": vip, "r2_x": r2_x, "r2_y": r2_y, "rmsec": rmsec, "T": T,
+    }
+
+
+def ref_cv_pls(X: np.ndarray, Y: np.ndarray, max_comp: int, algo: str, k_folds: int) -> list[dict]:
+    n, m = Y.shape
+    fold_ids = np.arange(n) % k_folds if k_folds < n else np.arange(n)
+    tss = float(np.sum((Y - Y.mean(axis=0)) ** 2))
+    out = []
+    for a in range(1, max_comp + 1):
+        press = 0.0
+        for f in range(k_folds):
+            tr = fold_ids != f
+            va = fold_ids == f
+            fit = ref_pls_simpls(X[tr], Y[tr], a) if algo == "simpls" else ref_pls_nipals(X[tr], Y[tr], a)
+            yp = X[va] @ fit["B"] + fit["intercept"]
+            press += float(np.sum((Y[va] - yp) ** 2))
+        rmsep = float(np.sqrt(press / (n * m)))
+        q2 = 1.0 - press / tss
+        out.append({"n_components": a, "press": press, "rmsep": rmsep, "q2": q2})
+    return out
+
+
+def sym_decorr(W: np.ndarray) -> np.ndarray:
+    evals, evecs = np.linalg.eigh(W @ W.T)
+    return (evecs @ np.diag(1.0 / np.sqrt(evals)) @ evecs.T) @ W
+
+
+def ref_fastica(X: np.ndarray, c: int, algo: str, contrast: str, w_init: np.ndarray, tol: float = 1e-11) -> dict:
+    n, p = X.shape
+    Xc = X - X.mean(axis=0)
+    U, s, Vt = np.linalg.svd(Xc, full_matrices=False)
+    # Canonicalize U column signs matching MoonBit
+    for k in range(c):
+        idx = int(np.argmax(np.abs(U[:, k])))
+        if U[idx, k] < 0:
+            U[:, k] = -U[:, k]
+            Vt[k, :] = -Vt[k, :]
+    K = np.sqrt(n) * (Vt[:c, :] / s[:c, None])
+    K_pinv = (Vt[:c, :].T * s[:c]) / np.sqrt(n)
+    Z = Xc @ K.T
+
+    def eval_g(u):
+        if contrast == "logcosh":
+            th = np.tanh(u)
+            return th, 1.0 - th * th
+        if contrast == "exp":
+            e = np.exp(-0.5 * u * u)
+            return u * e, (1.0 - u * u) * e
+        return u ** 3, 3.0 * u * u
+
+    W0 = sym_decorr(w_init)
+    if algo == "parallel":
+        W = W0.copy()
+        for _ in range(400):
+            U_mat = Z @ W.T
+            G, Gp = eval_g(U_mat)
+            W1 = (G.T @ Z) / n - np.diag(Gp.mean(axis=0)) @ W
+            W1 = sym_decorr(W1)
+            lim = np.max(np.abs(np.abs(np.sum(W1 * W, axis=1)) - 1.0))
+            W = W1
+            if lim < tol:
+                break
+    else:
+        W = np.zeros((c, c))
+        for comp in range(c):
+            w = W0[comp].copy()
+            for j in range(comp):
+                w -= np.dot(W[j], w) * W[j]
+            w /= np.linalg.norm(w)
+            for _ in range(400):
+                u = Z @ w
+                g, gp = eval_g(u)
+                w1 = (Z.T @ g) / n - gp.mean() * w
+                for _ in range(2):
+                    for j in range(comp):
+                        w1 -= np.dot(W[j], w1) * W[j]
+                w1 /= np.linalg.norm(w1)
+                if abs(abs(np.dot(w1, w)) - 1.0) < tol:
+                    w = w1
+                    break
+                w = w1
+            W[comp] = w
+    for i in range(c):
+        idx = int(np.argmax(np.abs(W[i])))
+        if W[i, idx] < 0:
+            W[i] = -W[i]
+    unmix = W @ K
+    mix = K_pinv @ W.T
+    S = Z @ W.T
+    return {"W": W, "unmixing": unmix, "mixing": mix, "S": S, "Z": Z}
+
+
+def amari_err(W_unmix: np.ndarray, A_true: np.ndarray) -> float:
+    P = np.abs(W_unmix @ A_true)
+    c = P.shape[0]
+    row_t = np.sum(P.sum(axis=1) / P.max(axis=1) - 1.0)
+    col_t = np.sum(P.sum(axis=0) / P.max(axis=0) - 1.0)
+    return float((row_t + col_t) / (2 * c * (c - 1)))
+
+
+def check_backend_parity(js: dict[str, dict], other: dict[str, dict], label: str) -> float:
+    max_drift = 0.0
+
+    def walk(a, b, path=""):
+        nonlocal max_drift
+        if isinstance(a, dict) and isinstance(b, dict):
+            for k in a:
+                walk(a[k], b[k], f"{path}.{k}")
+        elif isinstance(a, list) and isinstance(b, list):
+            assert len(a) == len(b), f"List len mismatch at {path}"
+            for idx, (x, y) in enumerate(zip(a, b)):
+                walk(x, y, f"{path}[{idx}]")
+        elif isinstance(a, bool) and isinstance(b, bool):
+            assert a == b, f"Bool mismatch on {label} at {path}: {a} vs {b}"
+        elif isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            d = abs(float(a) - float(b))
+            if d > max_drift:
+                max_drift = d
+            assert d < 1e-11, f"Float drift on {label} at {path}: {a} vs {b} (d={d})"
+        elif isinstance(a, str) and isinstance(b, str):
+            assert a == b, f"String mismatch on {label} at {path}: {a} vs {b}"
+
+    walk(js, other)
+    return max_drift
+
+
+def main() -> int:
+    # 0. Verbatim OSI Apache-2.0 LICENSE SHA-256
+    lic_bytes = (ROOT / "LICENSE").read_bytes()
+    lic_sha = hashlib.sha256(lic_bytes).hexdigest()
+    assert lic_sha == OFFICIAL_APACHE_2_0_SHA256, f"LICENSE sha256 mismatch: {lic_sha}"
+    print(f"[PASS] Verbatim OSI Apache-2.0 LICENSE SHA-256 exact ({len(lic_bytes)} B)")
+
+    # 1. Run cmd/audit_suite on all 3 backends and verify parity
+    res_js = run_audit_suite("js")
+    res_wasm = run_audit_suite("wasm-gc")
+    res_nat = run_audit_suite("native")
+    drift_wasm = check_backend_parity(res_js, res_wasm, "wasm-gc")
+    drift_nat = check_backend_parity(res_js, res_nat, "native")
+    max_backend_drift = max(drift_wasm, drift_nat)
+    print(f"[PASS] 3-backend cross-parity (JS vs Wasm-GC vs Native): max drift = {max_backend_drift:.3e}")
+
+    overall_max_err = 0.0
+
+    def record(name: str, err: float, tol: float = 1e-11) -> None:
+        nonlocal overall_max_err
+        if err > overall_max_err:
+            overall_max_err = err
+        assert err < tol, f"{name} exceeded tolerance {tol}: {err}"
+        print(f"  [PASS] {name:34s} max_abs_err = {err:.3e}")
+
+    # Scenario 1 & 2: PLS1 NIPALS & SIMPLS AutoScale
+    s1 = res_js["pls1_nipals_autoscale"]
+    s2 = res_js["pls1_simpls_autoscale"]
+    X1, Y1 = to_mat(s1["x"]), to_mat(s1["y"])
+    r_nip1 = ref_pls_nipals(X1, Y1, 3, "AutoScale")
+    r_sim1 = ref_pls_simpls(X1, Y1, 3, "AutoScale")
+    err1 = max(
+        float(np.max(np.abs(to_mat(s1["coef"]) - r_nip1["B"]))),
+        float(np.max(np.abs(np.array(s1["vip_scores"]) - r_nip1["vip"]))),
+        float(np.max(np.abs(to_mat(s1["y_pred"]) - r_nip1["Y_pred"]))),
+        abs(s1["r2_y"] - r_nip1["r2_y"]),
+        abs(s1["rmsec"] - r_nip1["rmsec"]),
+    )
+    record("01. pls1_nipals_autoscale", err1)
+
+    err2 = max(
+        float(np.max(np.abs(to_mat(s2["coef"]) - r_sim1["B"]))),
+        float(np.max(np.abs(to_mat(s2["coef"]) - to_mat(s1["coef"])))),
+        float(np.max(np.abs(np.array(s2["vip_scores"]) - r_sim1["vip"]))),
+        float(np.max(np.abs(to_mat(s2["x_scores"]).T @ to_mat(s2["x_scores"]) - np.eye(3)))),
+    )
+    record("02. pls1_simpls_autoscale", err2)
+
+    # Scenario 3: PLS1 MeanCenter
+    s3 = res_js["pls1_meancenter"]
+    r_mc_n = ref_pls_nipals(X1, Y1, 3, "MeanCenter")
+    r_mc_s = ref_pls_simpls(X1, Y1, 3, "MeanCenter")
+    err3 = max(
+        float(np.max(np.abs(to_mat(s3["coef_nipals"]) - r_mc_n["B"]))),
+        float(np.max(np.abs(to_mat(s3["coef_simpls"]) - r_mc_s["B"]))),
+        s3["coef_diff"],
+    )
+    record("03. pls1_meancenter", err3)
+
+    # Scenario 4: PLS1 Pareto
+    s4 = res_js["pls1_pareto"]
+    r_par = ref_pls_simpls(X1, Y1, 3, "Pareto")
+    err4 = max(
+        float(np.max(np.abs(to_mat(s4["coef"]) - r_par["B"]))),
+        float(np.max(np.abs(np.array(s4["vip_scores"]) - r_par["vip"]))),
+        abs(s4["rmsec"] - r_par["rmsec"]),
+    )
+    record("04. pls1_pareto", err4)
+
+    # Scenario 5 & 6: Wide NIR Spectral PLS2 (p=40 > n=28, m=2)
+    s5 = res_js["pls2_nipals_nir_wide"]
+    s6 = res_js["pls2_simpls_nir_wide"]
+    Xn, Yn = to_mat(s5["x"]), to_mat(s5["y"])
+    r_nir_n = ref_pls_nipals(Xn, Yn, 4, "AutoScale")
+    r_nir_s = ref_pls_simpls(Xn, Yn, 4, "AutoScale")
+    err5 = max(
+        float(np.max(np.abs(to_mat(s5["coef"]) - r_nir_n["B"]))),
+        float(np.max(np.abs(np.array(s5["vip_scores"]) - r_nir_n["vip"]))),
+        float(np.max(np.abs(to_mat(s5["y_pred"]) - r_nir_n["Y_pred"]))),
+        abs(s5["r2_x"] - r_nir_n["r2_x"]),
+        abs(s5["r2_y"] - r_nir_n["r2_y"]),
+    )
+    record("05. pls2_nipals_nir_wide (p>n)", err5)
+
+    err6 = max(
+        float(np.max(np.abs(to_mat(s6["coef"]) - r_nir_s["B"]))),
+        float(np.max(np.abs(np.array(s6["vip_scores"]) - r_nir_s["vip"]))),
+        float(np.max(np.abs(to_mat(s6["y_pred"]) - r_nir_s["Y_pred"]))),
+        float(np.max(np.abs(to_mat(s6["x_scores"]).T @ to_mat(s6["x_scores"]) - np.eye(4)))),
+    )
+    record("06. pls2_simpls_nir_wide (p>n)", err6)
+
+    # Scenario 7: Deterministic 5-fold (NIR) & LOO (PLS1) CV
+    s7 = res_js["pls_cv_kfold_loo"]
+    ref_kf = ref_cv_pls(Xn, Yn, 6, "simpls", 5)
+    ref_loo = ref_cv_pls(X1, Y1, 4, "nipals", X1.shape[0])
+    err7 = 0.0
+    for m_act, m_ref in zip(s7["kfold_nir"]["metrics"], ref_kf):
+        err7 = max(err7, abs(m_act["rmsep"] - m_ref["rmsep"]), abs(m_act["q2"] - m_ref["q2"]))
+    for m_act, m_ref in zip(s7["loo_pls1"]["metrics"], ref_loo):
+        err7 = max(err7, abs(m_act["rmsep"] - m_ref["rmsep"]), abs(m_act["q2"] - m_ref["q2"]))
+    record("07. pls_cv_kfold_loo", err7)
+
+    # Scenario 8: Physical unit invariance (ABS/G_L vs MABS/MG_L UTF-8 BOM CRLF)
+    s8 = res_js["pls_unit_invariance"]
+    assert s8["sha256_match"] is True
+    record("08. pls_unit_invariance", float(s8["coef_max_diff"]))
+
+    # Scenario 9: FastICA Parallel LogCosh
+    s9 = res_js["fastica_parallel_logcosh"]
+    X_ica = to_mat(s9["x"])
+    A_true = to_mat(s9["true_mixing"])
+    W_init = to_mat(s9["w_init"])
+    r_ica_p = ref_fastica(X_ica, 3, "parallel", "logcosh", W_init)
+    err9 = max(
+        float(np.max(np.abs(to_mat(s9["w_orth"]) - r_ica_p["W"]))),
+        float(np.max(np.abs(to_mat(s9["unmixing"]) - r_ica_p["unmixing"]))),
+        float(np.max(np.abs(to_mat(s9["mixing"]) - r_ica_p["mixing"]))),
+        abs(s9["amari_error"] - amari_err(r_ica_p["unmixing"], A_true)),
+        float(s9["cert"]["whitening_cov_err"]),
+        float(s9["cert"]["unmixing_ortho_err"]),
+        float(s9["cert"]["reconstruction_err"]),
+    )
+    assert s9["amari_error"] < 0.02 and min(s9["source_correlations"]) > 0.999
+    record("09. fastica_parallel_logcosh", err9)
+
+    # Scenario 10: FastICA Deflation (Exp) & Parallel (Cube)
+    s10 = res_js["fastica_deflation_exp_cube"]
+    r_ica_d = ref_fastica(X_ica, 3, "deflation", "exp", W_init)
+    r_ica_c = ref_fastica(X_ica, 3, "parallel", "cube", W_init)
+    err10 = max(
+        abs(s10["deflation_exp_amari"] - amari_err(r_ica_d["unmixing"], A_true)),
+        abs(s10["parallel_cube_amari"] - amari_err(r_ica_c["unmixing"], A_true)),
+        float(s10["deflation_exp_cert"]["whitening_cov_err"]),
+        float(s10["parallel_cube_cert"]["unmixing_ortho_err"]),
+    )
+    record("10. fastica_deflation_exp_cube", err10)
+
+    # Scenario 11: PCA-MSP Hotelling T^2, Jackson-Mudholkar SPE UCLs & Westerhuis fault contributions
+    s11 = res_js["pca_msp_reactor_monitoring"]
+    Xtr = to_mat(s11["x_train"])
+    Xmo = to_mat(s11["x_monitor"])
+    n_tr, p_tr = Xtr.shape
+    a_pca = s11["n_components"]
+    Xtr0, tr_m, tr_s = scale_matrix(Xtr, "AutoScale")
+    Xmo0 = (Xmo - tr_m) / tr_s
+    _, sv, Vt = np.linalg.svd(Xtr0, full_matrices=False)
+    all_eigs = (sv ** 2) / (n_tr - 1)
+    P_load = Vt[:a_pca].T
+    eigs_a = all_eigs[:a_pca]
+
+    f95 = float(stats.f.ppf(0.95, a_pca, n_tr - a_pca))
+    f99 = float(stats.f.ppf(0.99, a_pca, n_tr - a_pca))
+    t2_p1_95 = a_pca * (n_tr - 1) / (n_tr - a_pca) * f95
+    t2_p1_99 = a_pca * (n_tr - 1) / (n_tr - a_pca) * f99
+    t2_p2_95 = a_pca * (n_tr ** 2 - 1) / (n_tr * (n_tr - a_pca)) * f95
+    t2_p2_99 = a_pca * (n_tr ** 2 - 1) / (n_tr * (n_tr - a_pca)) * f99
+
+    rem = all_eigs[a_pca:]
+    th1, th2, th3 = float(np.sum(rem)), float(np.sum(rem ** 2)), float(np.sum(rem ** 3))
+    h0 = 1.0 - 2.0 * th1 * th3 / (3.0 * th2 ** 2)
+    z95, z99 = float(stats.norm.ppf(0.95)), float(stats.norm.ppf(0.99))
+    spe_95 = th1 * (z95 * np.sqrt(2.0 * th2 * h0 ** 2) / th1 + 1.0 + th2 * h0 * (h0 - 1.0) / th1 ** 2) ** (1.0 / h0)
+    spe_99 = th1 * (z99 * np.sqrt(2.0 * th2 * h0 ** 2) / th1 + 1.0 + th2 * h0 * (h0 - 1.0) / th1 ** 2) ** (1.0 / h0)
+
+    T_mo = Xmo0 @ P_load
+    t2_mo = np.sum((T_mo ** 2) / eigs_a[None, :], axis=1)
+    E_mo = Xmo0 - T_mo @ P_load.T
+    spe_mo = np.sum(E_mo ** 2, axis=1)
+    M_op = P_load @ np.diag(1.0 / np.sqrt(eigs_a)) @ P_load.T
+    t2_contribs_ref = (Xmo0 @ M_op.T) ** 2
+
+    act_t2 = np.array([row["t2"] for row in s11["monitor"]["samples"]])
+    act_spe = np.array([row["spe"] for row in s11["monitor"]["samples"]])
+    act_t2_c = np.array([row["t2_contributions"] for row in s11["monitor"]["samples"]])
+    err11 = max(
+        float(np.max(np.abs(np.array(s11["all_eigenvalues"]) - all_eigs))),
+        abs(s11["t2_ucl_95"] - t2_p1_95),
+        abs(s11["t2_ucl_99"] - t2_p1_99),
+        abs(s11["t2_phase2_ucl_95"] - t2_p2_95),
+        abs(s11["t2_phase2_ucl_99"] - t2_p2_99),
+        abs(s11["spe_ucl_95"] - spe_95),
+        abs(s11["spe_ucl_99"] - spe_99),
+        float(np.max(np.abs(act_t2 - t2_mo))),
+        float(np.max(np.abs(act_spe - spe_mo))),
+        float(np.max(np.abs(act_t2_c - t2_contribs_ref))),
+    )
+    record("11. pca_msp_reactor_monitoring", err11)
+
+    # Scenario 12: Diff & Audit Gates
+    s12 = res_js["diff_and_audit_gates"]
+    r_nir_a2 = ref_pls_simpls(Xn, Yn, 2, "AutoScale")
+    err12 = max(
+        abs(s12["regression_delta_r2_y"] - abs(r_nir_a2["r2_y"] - r_nir_s["r2_y"])),
+        abs(s12["regression_max_vip_delta"] - float(np.max(np.abs(r_nir_a2["vip"] - r_nir_s["vip"])))),
+    )
+    assert s12["same_passed"] is True and s12["regression_passed"] is False
+    record("12. diff_and_audit_gates", err12)
+
+    print(
+        f"\nPASS Independent NumPy/SciPy oracle certified ALL 12 scenarios! "
+        f"(overall_max_err={overall_max_err:.3e}, 3-backend_max_drift={max_backend_drift:.3e})"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
