@@ -53,7 +53,7 @@ Every scenario emitted by `cmd/audit_suite` across `js`, `wasm-gc`, and `native`
 - **Overall maximum absolute error vs NumPy/SciPy (all 14 scenarios)**: **`5.329e-14`** (threshold `< 1e-11`)
 - **Cross-backend parity (`js` vs `wasm-gc` vs `native`)**: **`3.553e-14`**
 - **Verbatim OSI Apache-2.0 `LICENSE` SHA-256**: **`cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`** (`11,358` bytes, LF)
-- **Upstream `scikit-learn` direct cross-verification**: Provided in [verification/verify_sklearn.py](verification/verify_sklearn.py) (`py_compile` clean) and executed automatically in CI against `sklearn.cross_decomposition.PLSRegression` (PLS1 AutoScale/MeanCenter, Wide NIR PLS2, 3-Response NIR PLS2), `sklearn.decomposition.FastICA`, and `sklearn.metrics` (`confusion_matrix`, `f1_score`, `roc_auc_score`).
+- **Upstream `scikit-learn` direct cross-verification**: Verified **6 / 6 PASS** in [verification/verify_sklearn.py](verification/verify_sklearn.py) and green GitHub Actions CI Run [`52338695507`](https://github.com/sheena325/moonbit-pls/actions/runs/52338695507) against `sklearn.cross_decomposition.PLSRegression` (PLS1 AutoScale `2.132e-14`, MeanCenter `1.421e-14`, Wide NIR PLS2 `7.105e-15`, 3-Response NIR PLS2 `1.066e-14`), `sklearn.decomposition.FastICA` (`6.217e-15`, identical `n_iter = 6`), and `sklearn.metrics` (`confusion_matrix`, `f1_score`, `roc_auc_score` exact `0.000e+00`), overall max error **`2.132e-14`**.
 
 ---
 

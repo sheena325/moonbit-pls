@@ -7,7 +7,7 @@
 - **Machine-Precision Independent Verification**: **60 / 60** MoonBit tests × 3 backends (`--deny-warn`, incl. 6 executable `README.mbt.md` doc-tests and P0-5 tamper-detection negative-control audits) + **14 / 14** independent Python + NumPy/SciPy oracle scenarios with overall max absolute error **`5.329e-14`** and 3-backend drift **`3.553e-14`**.
 - **Production Fail-Closed I/O & Visualization**: Pure-MoonBit UTF-8 / UTF-16 LE BOM / UTF-16 BE BOM bytes decoder (`decode_text_bytes`, `parse_csv_bytes`, `parse_pls_da_csv_bytes`), 1-based line diagnostics, physical unit normalization (`ABS`/`MABS`/`V`/`MV`/`UV` & `G_L`/`MG_L`/`UG_L`/`PPM`/`PCT`), 16 MiB CLI input guard, atomic `--out --exclusive` hard-link publishing, and zero-dependency offline **SVG** & **HTML5** chemometrics audit reporting.
 
-> **Pre-publish status**: `sheena325/pls@0.1.0` is bound to `https://github.com/sheena325/moonbit-pls` and verified on `moonc v1.0.0-rc3`; live `mooncakes.io` installation becomes active once `moon publish` completes.
+> **Live on `mooncakes.io`**: Install with `moon add sheena325/pls@0.1.0` ([mooncakes.io/docs/sheena325/pls](https://mooncakes.io/docs/sheena325/pls)) · Public repo: [github.com/sheena325/moonbit-pls](https://github.com/sheena325/moonbit-pls) · Verified green CI ([Run `52338695507`](https://github.com/sheena325/moonbit-pls/actions/runs/52338695507), direct `scikit-learn` cross-verification `max_err = 2.132e-14`).
 
 ---
 
@@ -210,7 +210,7 @@ Verified locally on **`moonc v1.0.0-rc3+59b6157b9`**, Node.js `v24.18.0`, Python
 | MoonBit Test Suite (`js` / `wasm-gc` / `native`, `--deny-warn`) | **60 / 60 PASS** on all 3 backends (incl. 6 `README.mbt.md` doc-tests & 4 P0-5 tamper audits) |
 | Independent NumPy/SciPy Oracle (`verification/verify_oracle.py`, 14 scenarios) | **14 / 14 PASS** — overall max abs error **`5.329e-14`** (`1.665e-16` ~ `5.329e-14`) |
 | 3-Backend Cross-Parity (`js` vs `wasm-gc` vs `native`, all 14 scenarios) | Max floating-point drift **`3.553e-14`** |
-| Upstream `scikit-learn` Direct Cross-Verifier (`verification/verify_sklearn.py`) | Wired in CI against `PLSRegression`, `FastICA`, and `sklearn.metrics` |
+| Upstream `scikit-learn` Direct Cross-Verifier (`verification/verify_sklearn.py`) | **6 / 6 PASS** in CI Run [`52338695507`](https://github.com/sheena325/moonbit-pls/actions/runs/52338695507) — max abs error **`2.132e-14`** (`PLSRegression`, `FastICA`, `sklearn.metrics`) |
 | Node.js CLI Subprocess Contract Suite (`tools/ci-consumers.py`) | **37 / 37 PASS** |
 | Mooncakes Package Archive & Mutant Gate (`tools/ci-package.py`) | Real zip verified + **9 / 9 adversarial mutants rejected** |
 | Standalone External Consumer (`tools/ci-public-consumer.py`) | **PASS** across `js`, `wasm-gc`, and `native` (identical SHA-256) |
