@@ -1,10 +1,10 @@
-name = "moonport/pls"
+name = "sheena325/pls"
 
 version = "0.1.0"
 
 readme = "README.md"
 
-repository = "https://github.com/moonport/moonbit-pls"
+repository = "https://github.com/sheena325/moonbit-pls"
 
 license = "Apache-2.0"
 

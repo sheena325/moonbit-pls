@@ -1,4 +1,4 @@
-# MoonBit PLS (`moonport/pls`)
+# MoonBit PLS (`sheena325/pls`)
 
 **Clean-room pure MoonBit port & multivariate chemometrics, discriminant analysis, blind-source-separation, and statistical process monitoring library** aligned with **`scikit-learn`** (`cross_decomposition.PLSRegression`, `decomposition.FastICA`, and `sklearn.metrics`, BSD-3-Clause) and peer-reviewed chemometrics literature (de Jong 1993 SIMPLS, Wold et al. 2001 NIPALS, Chong & Jun 2005 VIP, Hyvärinen & Oja 2000 FastICA, Jackson & Mudholkar 1979 SPE/$Q$, Westerhuis et al. 2000 Fault Contributions).
 
@@ -7,28 +7,28 @@
 - **Machine-Precision Independent Verification**: **60 / 60** MoonBit tests × 3 backends (`--deny-warn`, incl. 6 executable `README.mbt.md` doc-tests and P0-5 tamper-detection negative-control audits) + **14 / 14** independent Python + NumPy/SciPy oracle scenarios with overall max absolute error **`5.329e-14`** and 3-backend drift **`3.553e-14`**.
 - **Production Fail-Closed I/O & Visualization**: Pure-MoonBit UTF-8 / UTF-16 LE BOM / UTF-16 BE BOM bytes decoder (`decode_text_bytes`, `parse_csv_bytes`, `parse_pls_da_csv_bytes`), 1-based line diagnostics, physical unit normalization (`ABS`/`MABS`/`V`/`MV`/`UV` & `G_L`/`MG_L`/`UG_L`/`PPM`/`PCT`), 16 MiB CLI input guard, atomic `--out --exclusive` hard-link publishing, and zero-dependency offline **SVG** & **HTML5** chemometrics audit reporting.
 
-> **Pre-submission namespace notice**: `moonport/pls@0.1.0` is currently a local pre-submission placeholder namespace prepared for GitHub / `mooncakes.io` account binding and publication (`moon add` will become active once bound and published live).
+> **Pre-publish status**: `sheena325/pls@0.1.0` is bound to `https://github.com/sheena325/moonbit-pls` and verified on `moonc v1.0.0-rc3`; live `mooncakes.io` installation becomes active once `moon publish` completes.
 
 ---
 
 ## 1. Ecosystem Pipeline & Adjacent-Package Positioning
 
-`moonport/pls` is designed to compose cleanly with existing laboratory spectroscopy and statistics packages in the MoonBit ecosystem (verified via full 4,936-package `mooncakes.io` + live GitHub `language:MoonBit` concept audit on **2026-12-28**):
+`sheena325/pls` is designed to compose cleanly with existing laboratory spectroscopy and statistics packages in the MoonBit ecosystem (verified via full 4,936-package `mooncakes.io` + live GitHub `language:MoonBit` concept audit on **2026-12-28**):
 
 ```text
 Instrument JCAMP-DX spectra (zbhzs1/moonjcamp@0.4.0)
   --> Baseline & scatter correction (Qjoy127/moonspectralprep@0.3.5)
     --> Wide-matrix SIMPLS/NIPALS calibration, VIP band selection,
         PLS-DA classification, K-fold/LOO CV, FastICA unmixing,
-        PCA Hotelling T^2 / SPE fault monitoring & offline HTML audit (moonport/pls)
+        PCA Hotelling T^2 / SPE fault monitoring & offline HTML audit (sheena325/pls)
 ```
 
-| Adjacent Mooncakes Package | Focus | How `moonport/pls` Complements It |
+| Adjacent Mooncakes Package | Focus | How `sheena325/pls` Complements It |
 | --- | --- | --- |
-| `zbhzs1/moonjcamp@0.4.0` | JCAMP-DX spectroscopy container reader | Direct upstream data source feeding raw FT-IR/NIR/NMR spectra into `moonport/pls` |
-| `Qjoy127/moonspectralprep@0.3.5` | Spectral baseline removal & SNV/MSC scatter correction | Direct upstream preprocessor producing clean wide spectra ($p \gg n$) for `moonport/pls` SIMPLS/NIPALS, `PLS-DA`, and VIP wavelength selection |
-| `moonbitstack/moonstat@0.2.4` | Univariate/descriptive statistics & hypothesis testing | Standard OLS fails on singular wide matrices ($p > n$); `moonport/pls` supplies latent-variable calibration, blind source separation, and multivariate process control |
-| `Quietcatalpa/regdiag@0.4.0` | Full-rank OLS/WLS/GLM regression diagnostics | Targets full-rank design matrices ($n > p$); `moonport/pls` handles rank-deficient collinear wide matrices, multi-response `PLS2`/`PLS-DA`, FastICA, and PCA-MSP |
+| `zbhzs1/moonjcamp@0.4.0` | JCAMP-DX spectroscopy container reader | Direct upstream data source feeding raw FT-IR/NIR/NMR spectra into `sheena325/pls` |
+| `Qjoy127/moonspectralprep@0.3.5` | Spectral baseline removal & SNV/MSC scatter correction | Direct upstream preprocessor producing clean wide spectra ($p \gg n$) for `sheena325/pls` SIMPLS/NIPALS, `PLS-DA`, and VIP wavelength selection |
+| `moonbitstack/moonstat@0.2.4` | Univariate/descriptive statistics & hypothesis testing | Standard OLS fails on singular wide matrices ($p > n$); `sheena325/pls` supplies latent-variable calibration, blind source separation, and multivariate process control |
+| `Quietcatalpa/regdiag@0.4.0` | Full-rank OLS/WLS/GLM regression diagnostics | Targets full-rank design matrices ($n > p$); `sheena325/pls` handles rank-deficient collinear wide matrices, multi-response `PLS2`/`PLS-DA`, FastICA, and PCA-MSP |
 
 ---
 

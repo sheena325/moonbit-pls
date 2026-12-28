@@ -1,5 +1,5 @@
 import {
-  "moonport/pls",
+  "sheena325/pls",
 }
 
 pkgtype(kind: "executable")

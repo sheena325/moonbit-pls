@@ -1,7 +1,7 @@
 ///|
 fn main {
   println(
-    "=== MoonBit PLS (moonport/pls@0.1.0) Chemometrics & BSS Showcase ===",
+    "=== MoonBit PLS (sheena325/pls@0.1.0) Chemometrics & BSS Showcase ===",
   )
 
   // 1. Wide NIR Spectral Calibration (p = 40 > n = 28, m = 2)

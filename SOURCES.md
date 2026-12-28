@@ -1,6 +1,6 @@
 # Sources, Provenance, and Legal Classification (`SOURCES.md`)
 
-Every source file, mathematical algorithm, test fixture, and verification artifact in `moonbit-pls` (`moonport/pls@0.1.0`) is classified below into three explicit legal provenance tiers.
+Every source file, mathematical algorithm, test fixture, and verification artifact in `moonbit-pls` (`sheena325/pls@0.1.0`) is classified below into three explicit legal provenance tiers.
 
 ## Summary of License & Isolation Boundaries
 
@@ -14,7 +14,7 @@ Every source file, mathematical algorithm, test fixture, and verification artifa
 
 | Artifact / Fixture / Algorithm | Tier | Origin & Legal Basis | Notes |
 | --- | --- | --- | --- |
-| All `.mbt` core modules (`types.mbt`, `linalg.mbt`, `preprocess.mbt`, `pls.mbt`, `pls_da.mbt`, `fastica.mbt`, `pca_msp.mbt`, `parser.mbt`, `audit.mbt`, `datasets.mbt`, `viz.mbt`), `js/api.mbt`, `cmd/*`, `tools/*`, `examples/public_consumer/*` | **Tier 1 — Original Clean-Room Work** | Authored from scratch in pure MoonBit 1.0 under **Apache-2.0** (`Copyright 2026 moonport contributors`). | Zero copied source code; verified zero `unwrap()`/`panic()`/`abort()`/`todo()`/`_ => ()` in non-test code. |
+| All `.mbt` core modules (`types.mbt`, `linalg.mbt`, `preprocess.mbt`, `pls.mbt`, `pls_da.mbt`, `fastica.mbt`, `pca_msp.mbt`, `parser.mbt`, `audit.mbt`, `datasets.mbt`, `viz.mbt`), `js/api.mbt`, `cmd/*`, `tools/*`, `examples/public_consumer/*` | **Tier 1 — Original Clean-Room Work** | Authored from scratch in pure MoonBit 1.0 under **Apache-2.0** (`Copyright 2026 sheena325`). | Zero copied source code; verified zero `unwrap()`/`panic()`/`abort()`/`todo()`/`_ => ()` in non-test code. |
 | `nir_wide_calibration_dataset()` & `examples/nir_wide_calibration.csv` ($n=28, p=40, m=2$ wide spectral matrix) | **Tier 1 — Original Synthetic** | Analytically generated synthetic 40-wavelength NIR absorbance spectra ($1100\text{–}2465\,\text{nm}$) with three Gaussian absorption bands, baseline drift, and deterministic PRNG noise under **Apache-2.0**. | Demonstrates wide $p > n$ multicollinearity where OLS fails while SIMPLS/NIPALS + VIP recover the active spectral bands. |
 | `nir_multi_analyte_3y_dataset()` & `examples/nir_multi_analyte_3y.csv` ($n=36, p=32, m=3$ multi-analyte NIR calibration) | **Tier 1 — Original Synthetic** | Analytically generated 32-wavelength NIR absorbance spectra ($1200\text{–}2440\,\text{nm}$) quantifying Moisture, Protein, and Fat (`G_L`) under **Apache-2.0**. | Benchmarks 3-response `PLS2` SIMPLS/NIPALS calibration against `scikit-learn` `PLSRegression`. |
 | `pls1_single_response_dataset()` & `examples/nir_unit_twin_mabs_ugl.csv` ($n=24, p=12, m=1$) | **Tier 1 — Original Synthetic** | Analytically generated single-response correlated predictor dataset plus its `# X_UNIT: mabs` / `# Y_UNIT: ug/L` scaled physical-invariance twin under **Apache-2.0**. | Verifies exact PLS1 SIMPLS-vs-NIPALS equivalence (`< 1e-11`) and zero-drift physical unit invariance (`< 1e-12`, identical SHA-256). |

@@ -3,5 +3,5 @@ name = "example/pls-public-consumer"
 version = "0.1.0"
 
 import {
-  "moonport/pls@0.1.0",
+  "sheena325/pls@0.1.0",
 }
