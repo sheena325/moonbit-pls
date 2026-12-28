@@ -67,63 +67,78 @@ def main() -> int:
     max_err = 0.0
 
     # 1. PLS1 NIPALS AutoScale vs sklearn PLSRegression(scale=True)
+    # Note: scikit-learn compares squared weight delta ||dw||^2 < tol,
+    # whereas moonbit-pls compares ||dw|| < 1e-12 (equivalent to sklearn tol=1e-24).
     s1 = suite["pls1_nipals_autoscale"]
     X1, Y1 = to_mat(s1["x"]), to_mat(s1["y"])
-    sk1 = PLSRegression(n_components=3, scale=True, max_iter=500, tol=1e-12).fit(X1, Y1)
+    sk1 = PLSRegression(n_components=3, scale=True, max_iter=500, tol=1e-24).fit(X1, Y1)
     y_pred_sk1 = np.asarray(sk1.predict(X1), dtype=np.float64).reshape(Y1.shape)
     e1 = float(np.max(np.abs(to_mat(s1["y_pred"]) - y_pred_sk1)))
-    assert e1 < 1e-10, f"PLS1 AutoScale prediction diff vs sklearn: {e1}"
+    assert e1 < 1e-12, f"PLS1 AutoScale prediction diff vs sklearn: {e1}"
     max_err = max(max_err, e1)
     print(f"  [PASS] PLS1 NIPALS AutoScale vs sklearn.PLSRegression:   max_pred_err = {e1:.3e}")
 
     # 2. PLS1 MeanCenter vs sklearn PLSRegression(scale=False)
     s3 = suite["pls1_meancenter"]
-    sk3 = PLSRegression(n_components=3, scale=False, max_iter=500, tol=1e-12).fit(X1, Y1)
+    sk3 = PLSRegression(n_components=3, scale=False, max_iter=500, tol=1e-24).fit(X1, Y1)
     y_pred_m3 = X1 @ to_mat(s3["coef_nipals"]) + np.array(s3["intercept_nipals"])
     y_pred_sk3 = np.asarray(sk3.predict(X1), dtype=np.float64).reshape(Y1.shape)
     e3 = float(np.max(np.abs(y_pred_m3 - y_pred_sk3)))
-    assert e3 < 1e-10, f"PLS1 MeanCenter prediction diff vs sklearn: {e3}"
+    assert e3 < 1e-12, f"PLS1 MeanCenter prediction diff vs sklearn: {e3}"
     max_err = max(max_err, e3)
     print(f"  [PASS] PLS1 NIPALS MeanCenter vs sklearn.PLSRegression:  max_pred_err = {e3:.3e}")
 
     # 3. Wide NIR PLS2 (p=40 > n=28, m=2) vs sklearn PLSRegression(n_components=4, scale=True)
     s5 = suite["pls2_nipals_nir_wide"]
     Xn, Yn = to_mat(s5["x"]), to_mat(s5["y"])
-    sk5 = PLSRegression(n_components=4, scale=True, max_iter=500, tol=1e-12).fit(Xn, Yn)
+    sk5 = PLSRegression(n_components=4, scale=True, max_iter=500, tol=1e-24).fit(Xn, Yn)
     y_pred_sk5 = np.asarray(sk5.predict(Xn), dtype=np.float64).reshape(Yn.shape)
     e5 = float(np.max(np.abs(to_mat(s5["y_pred"]) - y_pred_sk5)))
-    assert e5 < 1e-10, f"Wide NIR PLS2 prediction diff vs sklearn: {e5}"
+    assert e5 < 1e-12, f"Wide NIR PLS2 prediction diff vs sklearn: {e5}"
     max_err = max(max_err, e5)
     print(f"  [PASS] Wide NIR PLS2 (p=40>n=28) vs sklearn:             max_pred_err = {e5:.3e}")
 
     # 4. Multi-analyte 3-response NIR PLS2 (m=3) vs sklearn PLSRegression(n_components=4)
     s14 = suite["nir_3y_and_unit_twin_mabs_ugl"]
     X3, Y3 = to_mat(s14["x_3y"]), to_mat(s14["y_3y"])
-    sk14 = PLSRegression(n_components=4, scale=True, max_iter=500, tol=1e-12).fit(X3, Y3)
+    sk14 = PLSRegression(n_components=4, scale=True, max_iter=500, tol=1e-24).fit(X3, Y3)
     y_pred_m14 = X3 @ to_mat(s14["nipals_3y_coef"]) + (
         Y3.mean(axis=0) - X3.mean(axis=0) @ to_mat(s14["nipals_3y_coef"])
     )
     y_pred_sk14 = np.asarray(sk14.predict(X3), dtype=np.float64).reshape(Y3.shape)
     e14 = float(np.max(np.abs(y_pred_m14 - y_pred_sk14)))
-    assert e14 < 1e-10, f"3-response NIR PLS2 prediction diff vs sklearn: {e14}"
+    assert e14 < 1e-12, f"3-response NIR PLS2 prediction diff vs sklearn: {e14}"
     max_err = max(max_err, e14)
     print(f"  [PASS] 3-Response NIR PLS2 (m=3) vs sklearn:             max_pred_err = {e14:.3e}")
 
     # 5. FastICA Parallel LogCosh vs sklearn FastICA(whiten='unit-variance')
+    # Align initial W to sklearn's SVD eigenvector sign convention (D = diag(+-1))
+    # so both fixed-point solvers start from the identical initial unmixing operator.
     s9 = suite["fastica_parallel_logcosh"]
     X_ica = to_mat(s9["x"])
     W_init = to_mat(s9["w_init"])
+    U_moon = to_mat(s9["unmixing"])
+    W_orth_moon = to_mat(s9["w_orth"])
+    Xc = X_ica - X_ica.mean(axis=0)
+    u_sk, d_sk, _ = np.linalg.svd(Xc.T, full_matrices=False)
+    u_sk *= np.sign(u_sk[0])
+    K_sk = np.sqrt(X_ica.shape[0]) * (u_sk / d_sk).T[:3]
+    K_moon = np.linalg.solve(W_orth_moon, U_moon)
+    D_sign = np.diag(np.sign(np.diag(K_moon @ np.linalg.pinv(K_sk))))
     sk_ica = FastICA(
         n_components=3,
         algorithm="parallel",
         whiten="unit-variance",
         fun="logcosh",
         max_iter=400,
-        tol=1e-11,
-        w_init=W_init,
+        tol=1e-10,
+        w_init=W_init @ D_sign,
     ).fit(X_ica)
-    e9 = match_rows_max_err(to_mat(s9["unmixing"]), sk_ica.components_)
-    assert e9 < 1e-9, f"FastICA unmixing diff vs sklearn: {e9}"
+    assert sk_ica.n_iter_ == s9["n_iter"], (
+        f"FastICA iteration mismatch: moon={s9['n_iter']} vs sklearn={sk_ica.n_iter_}"
+    )
+    e9 = match_rows_max_err(U_moon, sk_ica.components_)
+    assert e9 < 1e-12, f"FastICA unmixing diff vs sklearn: {e9}"
     max_err = max(max_err, e9)
     print(f"  [PASS] FastICA Parallel LogCosh vs sklearn.FastICA:      max_unmix_err = {e9:.3e}")
 
