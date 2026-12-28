@@ -11,6 +11,16 @@ pub(all) enum FaultStatus {
 }
 
 ///|
+/// Human-readable label for `FaultStatus`.
+pub fn FaultStatus::to_string(self : FaultStatus) -> String {
+  match self {
+    Normal => "Normal"
+    Warning => "Warning"
+    Alarm => "Alarm"
+  }
+}
+
+///|
 /// Fitted PCA Multivariate Statistical Process Monitoring model with exact
 /// Hotelling `T^2` (`F`-distribution) and SPE / `Q`-Residual (Jackson-Mudholkar 1979) control limits.
 #derive(Debug, Eq, ToJson)

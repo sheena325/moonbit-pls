@@ -180,15 +180,9 @@ fn compute_vip_scores(
   let ssy = Array::make(a_cnt, 0.0)
   let mut total_ssy = 0.0
   for a in 0..<a_cnt {
-    let tt = match vec_dot(t_cols[a], t_cols[a]) {
-      Ok(v) => v
-      Err(_) => 0.0
-    }
-    let qq = match vec_dot(q_cols[a], q_cols[a]) {
-      Ok(v) => v
-      Err(_) => 0.0
-    }
-    let s = tt * qq
+    let tn = vec_norm2(t_cols[a])
+    let qn = vec_norm2(q_cols[a])
+    let s = tn * tn * qn * qn
     ssy[a] = s
     total_ssy = total_ssy + s
   }

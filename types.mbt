@@ -29,6 +29,21 @@ pub(all) enum PlsError {
 }
 
 ///|
+/// Return a human-readable diagnostic message for `PlsError`.
+pub fn PlsError::to_string(self : PlsError) -> String {
+  match self {
+    InvalidDimension(msg) => "InvalidDimension: " + msg
+    InvalidParameters(msg) => "InvalidParameters: " + msg
+    ParseError(line, msg) => "ParseError(line " + line.to_string() + "): " + msg
+    UnsupportedDirective(line, msg) =>
+      "UnsupportedDirective(line " + line.to_string() + "): " + msg
+    SingularMatrix(msg) => "SingularMatrix: " + msg
+    ConvergenceFailure(msg) => "ConvergenceFailure: " + msg
+    AuditFailure(msg) => "AuditFailure: " + msg
+  }
+}
+
+///|
 /// Return the absolute value of a `Double`.
 pub fn abs_f64(x : Double) -> Double {
   if x < 0.0 {
@@ -408,6 +423,44 @@ pub(all) enum FastIcaContrast {
   Exp
   /// `g(u) = u^3`, `g'(u) = 3 * u^2`.
   Cube
+}
+
+///|
+/// Human-readable label for `ScalingMode`.
+pub fn ScalingMode::to_string(self : ScalingMode) -> String {
+  match self {
+    MeanCenter => "MeanCenter"
+    AutoScale => "AutoScale"
+    Pareto => "Pareto"
+  }
+}
+
+///|
+/// Human-readable label for `PlsAlgorithm`.
+pub fn PlsAlgorithm::to_string(self : PlsAlgorithm) -> String {
+  match self {
+    Nipals => "NIPALS"
+    Simpls => "SIMPLS"
+  }
+}
+
+///|
+/// Human-readable label for `FastIcaAlgorithm`.
+pub fn FastIcaAlgorithm::to_string(self : FastIcaAlgorithm) -> String {
+  match self {
+    Parallel => "Parallel"
+    Deflation => "Deflation"
+  }
+}
+
+///|
+/// Human-readable label for `FastIcaContrast`.
+pub fn FastIcaContrast::to_string(self : FastIcaContrast) -> String {
+  match self {
+    LogCosh(a) => "LogCosh(" + format_fixed(a, 2) + ")"
+    Exp => "Exp"
+    Cube => "Cube"
+  }
 }
 
 ///|
