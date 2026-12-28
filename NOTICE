@@ -7,16 +7,19 @@ SVD, symmetric cyclic Jacobi eigendecomposition, pivoted LU factorization,
 Cholesky decomposition, regularized incomplete beta F-distribution quantiles,
 and SplitMix64 deterministic PRNG), preprocessing scalers (MeanCenter,
 AutoScale, Pareto), SIMPLS and NIPALS Partial Least Squares (PLS1/PLS2)
-engines, Variable Importance in Projection (VIP), deterministic K-fold and
+engines, Partial Least Squares Discriminant Analysis (PLS-DA with confusion
+matrix, macro-F1, sensitivity/specificity, and exact Mann-Whitney ROC-AUC),
+Variable Importance in Projection (VIP), deterministic K-fold and
 Leave-One-Out cross-validation, Parallel and Deflationary FastICA with
 LogCosh/Exp/Cube contrast functions, PCA Multivariate Statistical Process
 Monitoring (Hotelling T^2, Jackson-Mudholkar SPE/Q-residual, and Westerhuis
 variable fault contributions), fail-closed CSV/chemometric table parser with
-physical unit normalization, FIPS 180-4 SHA-256 audit certificates, snapshot
-diff gates, pure MoonBit SVG and offline HTML5 report visualizers, Node.js CLI
-tooling, test suites, and verification scripts in this repository are
-clean-room works authored for this project with zero third-party runtime
-dependencies beyond the MoonBit standard library (moonbitlang/core).
+pure-MoonBit UTF-8/UTF-16 LE/UTF-16 BE BOM decoding and physical unit
+normalization, FIPS 180-4 SHA-256 audit certificates, snapshot diff gates,
+pure MoonBit SVG and offline HTML5 report visualizers, Node.js CLI tooling,
+test suites, and verification scripts in this repository are clean-room works
+authored for this project with zero third-party runtime dependencies beyond
+the MoonBit standard library (moonbitlang/core).
 
 -------------------------------------------------------------------------------
 Upstream Algorithm & API Attribution
