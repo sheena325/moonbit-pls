@@ -2,21 +2,21 @@
 /// Configuration for Partial Least Squares (`PLS1` / `PLS2`) calibration.
 #derive(Debug, Eq, ToJson)
 pub(all) struct PlsConfig {
-  n_components : Int
+  n_components : Int32
   algorithm : PlsAlgorithm
   scaling : ScalingMode
-  max_iter : Int
+  max_iter : Int32
   tol : Double
 }
 
 ///|
 /// Default PLS configuration (`Simpls` or `Nipals`, `AutoScale`, `max_iter = 500`, `tol = 1e-12`).
 pub fn PlsConfig::default(
-  n_components : Int,
-  algorithm? : PlsAlgorithm = Nipals,
-  scaling? : ScalingMode = AutoScale,
+  n_components : Int32,
+  algorithm~ : PlsAlgorithm = Nipals,
+  scaling~ : ScalingMode = AutoScale,
 ) -> PlsConfig {
-  { n_components, algorithm, scaling, max_iter: 500, tol: 1.0e-12 }
+  { n_components, algorithm, scaling, max_iter: 500, tol: 1.0e-12, }
 }
 
 ///|
@@ -24,10 +24,10 @@ pub fn PlsConfig::default(
 #derive(Debug, Eq, ToJson)
 pub(all) struct PlsModel {
   algorithm : PlsAlgorithm
-  n_samples : Int
-  n_features : Int
-  n_targets : Int
-  n_components : Int
+  n_samples : Int32
+  n_features : Int32
+  n_targets : Int32
+  n_components : Int32
   x_scaler : ScalerParams
   y_scaler : ScalerParams
   /// X-scores `T (n x A)`. Orthonormal (`T^T T = I`) under `Simpls`, mutually orthogonal under `Nipals`.
@@ -63,14 +63,14 @@ pub(all) struct PlsModel {
   /// Per-target `RMSEC` values of length `m`.
   rmsec_per_target : Array[Double]
   /// Number of NIPALS iterations per component (`1` for SIMPLS).
-  n_iter : Array[Int]
+  n_iter : Array[Int32]
 }
 
 ///|
 /// Cross-validation summary for a single candidate latent component count `n_components`.
 #derive(Debug, Eq, ToJson)
 pub(all) struct PlsCvFoldMetric {
-  n_components : Int
+  n_components : Int32
   press : Double
   rmsep : Double
   q2 : Double
@@ -85,12 +85,12 @@ pub(all) struct PlsCvResult {
   algorithm : PlsAlgorithm
   scaling : ScalingMode
   strategy : CvStrategy
-  n_samples : Int
-  n_features : Int
-  n_targets : Int
-  max_components : Int
+  n_samples : Int32
+  n_features : Int32
+  n_targets : Int32
+  max_components : Int32
   metrics : Array[PlsCvFoldMetric]
-  best_n_components : Int
+  best_n_components : Int32
   best_rmsep : Double
   best_q2 : Double
 }
@@ -154,10 +154,7 @@ fn canonical_sign_of_vec(v : Array[Double]) -> Double {
 }
 
 ///|
-fn pack_columns(
-  cols : Array[Array[Double]],
-  nrows : Int,
-) -> Matrix {
+fn pack_columns(cols : Array[Array[Double]], nrows : Int32) -> Matrix {
   let ncols = cols.length()
   let data = Array::make(nrows * ncols, 0.0)
   for j in 0..<ncols {
@@ -166,12 +163,12 @@ fn pack_columns(
       data[i * ncols + j] = col[i]
     }
   }
-  { rows: nrows, cols: ncols, data }
+  { rows: nrows, cols: ncols, data, }
 }
 
 ///|
 fn compute_vip_scores(
-  p : Int,
+  p : Int32,
   t_cols : Array[Array[Double]],
   q_cols : Array[Array[Double]],
   w_cols : Array[Array[Double]],
@@ -257,7 +254,7 @@ fn finalize_pls_model(
   q_cols : Array[Array[Double]],
   w_cols : Array[Array[Double]],
   x_rotations : Matrix,
-  n_iter : Array[Int],
+  n_iter : Array[Int32],
 ) -> Result[PlsModel, PlsError] {
   let n = x.rows
   let p = x.cols
@@ -283,7 +280,7 @@ fn finalize_pls_model(
       coef_data[j * m + r] = coef_scaled.data[j * m + r] * sy / sx
     }
   }
-  let coef : Matrix = { rows: p, cols: m, data: coef_data }
+  let coef : Matrix = { rows: p, cols: m, data: coef_data, }
 
   let intercept = Array::make(m, 0.0)
   for r in 0..<m {
@@ -310,19 +307,15 @@ fn finalize_pls_model(
     1.0
   }
 
-  // Predictions on training X to compute R^2_Y and RMSEC
-  let xb = match mat_mul(x, coef) {
+  // Cancellation-free predictions on training X to compute R^2_Y and RMSEC
+  let y0_hat = match mat_mul(x0, coef_scaled) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let y_pred_data = xb.data.copy()
-  for i in 0..<n {
-    let base = i * m
-    for r in 0..<m {
-      y_pred_data[base + r] = y_pred_data[base + r] + intercept[r]
-    }
+  let y_pred = match inverse_transform_matrix(y0_hat, y_scaler) {
+    Ok(v) => v
+    Err(e) => return Err(e)
   }
-  let y_pred : Matrix = { rows: n, cols: m, data: y_pred_data }
   let (r2_y, r2_y_per_target, rmsec, rmsec_per_target) = compute_y_fit_metrics(
     y, y_pred,
   )
@@ -362,10 +355,10 @@ fn finalize_pls_model(
 pub fn fit_pls_nipals(
   x : Matrix,
   y : Matrix,
-  n_components : Int,
-  scaling? : ScalingMode = AutoScale,
-  max_iter? : Int = 500,
-  tol? : Double = 1.0e-12,
+  n_components : Int32,
+  scaling~ : ScalingMode = AutoScale,
+  max_iter~ : Int32 = 500,
+  tol~ : Double = 1.0e-12,
 ) -> Result[PlsModel, PlsError] {
   let cfg : PlsConfig = {
     n_components,
@@ -398,15 +391,15 @@ pub fn fit_pls_nipals(
   let n = x.rows
   let p = x.cols
   let m = y.cols
-  let mut xk : Matrix = { rows: n, cols: p, data: x0.data.copy() }
-  let mut yk : Matrix = { rows: n, cols: m, data: y0.data.copy() }
+  let mut xk : Matrix = { rows: n, cols: p, data: x0.data.copy(), }
+  let mut yk : Matrix = { rows: n, cols: m, data: y0.data.copy(), }
 
   let t_cols : Array[Array[Double]] = []
   let u_cols : Array[Array[Double]] = []
   let p_cols : Array[Array[Double]] = []
   let q_cols : Array[Array[Double]] = []
   let w_cols : Array[Array[Double]] = []
-  let n_iter_arr : Array[Int] = []
+  let n_iter_arr : Array[Int32] = []
 
   for comp in 0..<n_components {
     // Select first non-zero column of Y_k as initial y_score (matching scikit-learn)
@@ -448,9 +441,7 @@ pub fn fit_pls_nipals(
         Err(e) => return Err(e)
       }
       if u_ss <= 1.0e-30 {
-        return Err(
-          SingularMatrix("Zero y_score norm during NIPALS iteration"),
-        )
+        return Err(SingularMatrix("Zero y_score norm during NIPALS iteration"))
       }
       let w_raw = match mat_t_vec_mul(xk, u) {
         Ok(v) => v
@@ -570,7 +561,7 @@ pub fn fit_pls_nipals(
         x_next[base + j] = x_next[base + j] - ti * p_vec[j]
       }
     }
-    xk = { rows: n, cols: p, data: x_next }
+    xk = { rows: n, cols: p, data: x_next, }
 
     let y_next = yk.data.copy()
     for i in 0..<n {
@@ -580,7 +571,7 @@ pub fn fit_pls_nipals(
         y_next[base + r] = y_next[base + r] - ti * q_vec[r]
       }
     }
-    yk = { rows: n, cols: m, data: y_next }
+    yk = { rows: n, cols: m, data: y_next, }
 
     t_cols.push(t)
     u_cols.push(u)
@@ -607,8 +598,19 @@ pub fn fit_pls_nipals(
   }
 
   finalize_pls_model(
-    Nipals, x, y, x0, x_scaler, y_scaler, t_cols, u_cols, p_cols, q_cols, w_cols,
-    x_rotations, n_iter_arr,
+    Nipals,
+    x,
+    y,
+    x0,
+    x_scaler,
+    y_scaler,
+    t_cols,
+    u_cols,
+    p_cols,
+    q_cols,
+    w_cols,
+    x_rotations,
+    n_iter_arr,
   )
 }
 
@@ -620,8 +622,8 @@ pub fn fit_pls_nipals(
 pub fn fit_pls_simpls(
   x : Matrix,
   y : Matrix,
-  n_components : Int,
-  scaling? : ScalingMode = AutoScale,
+  n_components : Int32,
+  scaling~ : ScalingMode = AutoScale,
 ) -> Result[PlsModel, PlsError] {
   let cfg : PlsConfig = {
     n_components,
@@ -668,7 +670,7 @@ pub fn fit_pls_simpls(
   let u_cols : Array[Array[Double]] = []
   let p_cols : Array[Array[Double]] = []
   let q_cols : Array[Array[Double]] = []
-  let n_iter_arr : Array[Int] = []
+  let n_iter_arr : Array[Int32] = []
 
   for comp in 0..<n_components {
     // Dominant left singular direction r of S (p x m)
@@ -824,7 +826,7 @@ pub fn fit_pls_simpls(
         s_next[base + r] = s_next[base + r] - vj * vt_s[r]
       }
     }
-    s_mat = { rows: p, cols: m, data: s_next }
+    s_mat = { rows: p, cols: m, data: s_next, }
 
     v_basis.push(v_vec)
     r_cols.push(r_vec)
@@ -838,8 +840,19 @@ pub fn fit_pls_simpls(
 
   let x_rotations = pack_columns(r_cols, p)
   finalize_pls_model(
-    Simpls, x, y, x0, x_scaler, y_scaler, t_cols, u_cols, p_cols, q_cols, w_cols,
-    x_rotations, n_iter_arr,
+    Simpls,
+    x,
+    y,
+    x0,
+    x_scaler,
+    y_scaler,
+    t_cols,
+    u_cols,
+    p_cols,
+    q_cols,
+    w_cols,
+    x_rotations,
+    n_iter_arr,
   )
 }
 
@@ -888,7 +901,9 @@ pub fn PlsModel::transform_x(
 }
 
 ///|
-/// Predict target responses `Y_hat = X_new * B + 1 * intercept^T` in original physical units.
+/// Predict target responses `Y_hat` in original physical units using the cancellation-free
+/// centered/scaled formulation `((X_new - x_mean) / x_scale) * B_scaled * y_scale + y_mean`
+/// (mathematically identical to `X_new * B + 1 * intercept^T` without offset cancellation).
 pub fn PlsModel::predict(
   self : PlsModel,
   x_new : Matrix,
@@ -903,27 +918,23 @@ pub fn PlsModel::predict(
       ),
     )
   }
-  let xb = match mat_mul(x_new, self.coef) {
+  let x0 = match transform_matrix(x_new, self.x_scaler) {
     Ok(m) => m
     Err(e) => return Err(e)
   }
-  let out = xb.data.copy()
-  let m = self.n_targets
-  for i in 0..<x_new.rows {
-    let base = i * m
-    for r in 0..<m {
-      out[base + r] = out[base + r] + self.intercept[r]
-    }
+  let y0_hat = match mat_mul(x0, self.coef_scaled) {
+    Ok(m) => m
+    Err(e) => return Err(e)
   }
-  Ok({ rows: x_new.rows, cols: m, data: out })
+  inverse_transform_matrix(y0_hat, self.y_scaler)
 }
 
 ///|
 /// Build deterministic fold assignments (`0 .. k-1`) for `n` samples.
 fn build_cv_folds(
-  n : Int,
+  n : Int32,
   strategy : CvStrategy,
-) -> Result[(Int, Array[Int]), PlsError] {
+) -> Result[(Int32, Array[Int32]), PlsError] {
   match strategy {
     LeaveOneOut => {
       if n < 3 {
@@ -976,10 +987,10 @@ fn build_cv_folds(
 pub fn cross_validate_pls(
   x : Matrix,
   y : Matrix,
-  max_components : Int,
-  algorithm? : PlsAlgorithm = Simpls,
-  scaling? : ScalingMode = AutoScale,
-  strategy? : CvStrategy = KFold(5, None),
+  max_components : Int32,
+  algorithm~ : PlsAlgorithm = Simpls,
+  scaling~ : ScalingMode = AutoScale,
+  strategy~ : CvStrategy = KFold(5, None),
 ) -> Result[PlsCvResult, PlsError] {
   if x.rows != y.rows {
     return Err(InvalidDimension("cross_validate_pls X/Y row mismatch"))
@@ -1050,8 +1061,8 @@ pub fn cross_validate_pls(
     let mut total_press = 0.0
 
     for f in 0..<k {
-      let train_idx : Array[Int] = []
-      let val_idx : Array[Int] = []
+      let train_idx : Array[Int32] = []
+      let val_idx : Array[Int32] = []
       for i in 0..<n {
         if fold_id[i] == f {
           val_idx.push(i)
@@ -1099,8 +1110,14 @@ pub fn cross_validate_pls(
     }
 
     let rmsep = (total_press / (n * m).to_double()).sqrt()
-    let q2 = if total_tss > 1.0e-30 { 1.0 - total_press / total_tss } else { 1.0 }
-    let rmsep_per = Array::makei(m, fn(r) { (press_per[r] / n.to_double()).sqrt() })
+    let q2 = if total_tss > 1.0e-30 {
+      1.0 - total_press / total_tss
+    } else {
+      1.0
+    }
+    let rmsep_per = Array::makei(m, fn(r) {
+      (press_per[r] / n.to_double()).sqrt()
+    })
     let q2_per = Array::makei(m, fn(r) {
       if tss_per[r] > 1.0e-30 {
         1.0 - press_per[r] / tss_per[r]

@@ -17,9 +17,9 @@ pub(all) enum PlsError {
   /// Invalid hyperparameter, scaling, or algorithm configuration.
   InvalidParameters(String)
   /// Fail-closed CSV/table parse error with 1-based line number.
-  ParseError(Int, String)
+  ParseError(Int32, String)
   /// Fail-closed unrecognized or unsupported semantic directive with 1-based line number.
-  UnsupportedDirective(Int, String)
+  UnsupportedDirective(Int32, String)
   /// Singular, rank-deficient, or non-positive-definite linear system.
   SingularMatrix(String)
   /// Iterative solver failed to converge within max_iter or produced non-finite values.
@@ -95,8 +95,8 @@ pub fn clamp_f64(x : Double, lo : Double, hi : Double) -> Double {
 /// Row-major dense real matrix (`rows x cols`).
 #derive(Debug, Eq, ToJson)
 pub(all) struct Matrix {
-  rows : Int
-  cols : Int
+  rows : Int32
+  cols : Int32
   data : Array[Double]
 }
 
@@ -104,8 +104,8 @@ pub(all) struct Matrix {
 /// Construct a validated dense matrix, rejecting non-positive dimensions,
 /// mismatched buffer length, or non-finite entries (NaN / Inf).
 pub fn Matrix::new(
-  rows : Int,
-  cols : Int,
+  rows : Int32,
+  cols : Int32,
   data : Array[Double],
 ) -> Result[Matrix, PlsError] {
   if rows <= 0 || cols <= 0 {
@@ -140,7 +140,7 @@ pub fn Matrix::new(
       )
     }
   }
-  Ok({ rows, cols, data: data.copy() })
+  Ok({ rows, cols, data: data.copy(), })
 }
 
 ///|
@@ -176,32 +176,28 @@ pub fn Matrix::from_rows(
       if !is_finite(v) {
         return Err(
           InvalidParameters(
-            "Non-finite value at (" +
-            i.to_string() +
-            ", " +
-            j.to_string() +
-            ")",
+            "Non-finite value at (" + i.to_string() + ", " + j.to_string() + ")",
           ),
         )
       }
       flat[i * c + j] = v
     }
   }
-  Ok({ rows: r, cols: c, data: flat })
+  Ok({ rows: r, cols: c, data: flat, })
 }
 
 ///|
 /// Construct a `rows x cols` zero matrix (falls back to empty invalid check via Result).
-pub fn Matrix::zeros(rows : Int, cols : Int) -> Result[Matrix, PlsError] {
+pub fn Matrix::zeros(rows : Int32, cols : Int32) -> Result[Matrix, PlsError] {
   if rows <= 0 || cols <= 0 {
     return Err(InvalidDimension("Matrix::zeros requires positive dimensions"))
   }
-  Ok({ rows, cols, data: Array::make(rows * cols, 0.0) })
+  Ok({ rows, cols, data: Array::make(rows * cols, 0.0), })
 }
 
 ///|
 /// Construct an `n x n` identity matrix.
-pub fn Matrix::identity(n : Int) -> Result[Matrix, PlsError] {
+pub fn Matrix::identity(n : Int32) -> Result[Matrix, PlsError] {
   if n <= 0 {
     return Err(InvalidDimension("Matrix::identity requires n > 0"))
   }
@@ -209,7 +205,7 @@ pub fn Matrix::identity(n : Int) -> Result[Matrix, PlsError] {
   for i in 0..<n {
     data[i * n + i] = 1.0
   }
-  Ok({ rows: n, cols: n, data })
+  Ok({ rows: n, cols: n, data, })
 }
 
 ///|
@@ -220,7 +216,11 @@ pub fn Matrix::from_col(values : Array[Double]) -> Result[Matrix, PlsError] {
 
 ///|
 /// Bounds-checked element accessor `(r, c)`.
-pub fn Matrix::get(self : Matrix, r : Int, c : Int) -> Result[Double, PlsError] {
+pub fn Matrix::get(
+  self : Matrix,
+  r : Int32,
+  c : Int32,
+) -> Result[Double, PlsError] {
   if r < 0 || r >= self.rows || c < 0 || c >= self.cols {
     return Err(
       InvalidDimension(
@@ -240,14 +240,14 @@ pub fn Matrix::get(self : Matrix, r : Int, c : Int) -> Result[Double, PlsError] 
 
 ///|
 /// Extract row `r` as a newly allocated `Array[Double]`.
-pub fn Matrix::row(
-  self : Matrix,
-  r : Int,
-) -> Result[Array[Double], PlsError] {
+pub fn Matrix::row(self : Matrix, r : Int32) -> Result[Array[Double], PlsError] {
   if r < 0 || r >= self.rows {
     return Err(
       InvalidDimension(
-        "Row index " + r.to_string() + " out of bounds for " + self.rows.to_string(),
+        "Row index " +
+        r.to_string() +
+        " out of bounds for " +
+        self.rows.to_string(),
       ),
     )
   }
@@ -261,14 +261,14 @@ pub fn Matrix::row(
 
 ///|
 /// Extract column `c` as a newly allocated `Array[Double]`.
-pub fn Matrix::col(
-  self : Matrix,
-  c : Int,
-) -> Result[Array[Double], PlsError] {
+pub fn Matrix::col(self : Matrix, c : Int32) -> Result[Array[Double], PlsError] {
   if c < 0 || c >= self.cols {
     return Err(
       InvalidDimension(
-        "Column index " + c.to_string() + " out of bounds for " + self.cols.to_string(),
+        "Column index " +
+        c.to_string() +
+        " out of bounds for " +
+        self.cols.to_string(),
       ),
     )
   }
@@ -283,7 +283,7 @@ pub fn Matrix::col(
 /// Extract a subset of rows by indices into a new `Matrix`.
 pub fn Matrix::select_rows(
   self : Matrix,
-  indices : Array[Int],
+  indices : Array[Int32],
 ) -> Result[Matrix, PlsError] {
   let n = indices.length()
   if n == 0 {
@@ -305,7 +305,7 @@ pub fn Matrix::select_rows(
       flat[dst_base + j] = self.data[src_base + j]
     }
   }
-  Ok({ rows: n, cols: self.cols, data: flat })
+  Ok({ rows: n, cols: self.cols, data: flat, })
 }
 
 ///|
@@ -318,7 +318,7 @@ pub fn Matrix::transpose(self : Matrix) -> Matrix {
       out[j * self.rows + i] = self.data[base + j]
     }
   }
-  { rows: self.cols, cols: self.rows, data: out }
+  { rows: self.cols, cols: self.rows, data: out, }
 }
 
 ///|
@@ -398,7 +398,7 @@ pub(all) enum PlsAlgorithm {
 #derive(Debug, Eq, ToJson)
 pub(all) enum CvStrategy {
   /// Deterministic K-fold cross-validation (`k >= 2`, optional SplitMix64 shuffle seed).
-  KFold(Int, UInt64?)
+  KFold(Int32, UInt64?)
   /// Exhaustive Leave-One-Out cross-validation (`k = n`).
   LeaveOneOut
 }
@@ -470,7 +470,7 @@ pub(all) struct ScalerParams {
   mode : ScalingMode
   mean : Array[Double]
   scale : Array[Double]
-  ddof : Int
+  ddof : Int32
 }
 
 ///|
@@ -490,17 +490,11 @@ pub(all) struct DatasetTable {
 
 ///|
 /// Format a finite `Double` to a fixed number of decimal places (0..8) for deterministic SVG/HTML labels.
-pub fn format_fixed(value : Double, decimals : Int) -> String {
+pub fn format_fixed(value : Double, decimals : Int32) -> String {
   if !is_finite(value) {
     return "NaN"
   }
-  let d = if decimals < 0 {
-    0
-  } else if decimals > 8 {
-    8
-  } else {
-    decimals
-  }
+  let d = if decimals < 0 { 0 } else if decimals > 8 { 8 } else { decimals }
   let neg = value < 0.0
   let av = abs_f64(value)
   let mut mult = 1.0
@@ -549,15 +543,14 @@ pub fn escape_xml(raw : String) -> String {
 }
 
 ///|
-fn rotr32(x : UInt, n : Int) -> UInt {
+fn rotr32(x : UInt32, n : Int32) -> UInt32 {
   (x >> n) | (x << (32 - n))
 }
 
 ///|
-fn u32_to_hex(x : UInt) -> String {
+fn u32_to_hex(x : UInt32) -> String {
   let digits = [
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e',
-    'f',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
   ]
   let sb = StringBuilder()
   for shift_idx in 0..<8 {
@@ -595,7 +588,7 @@ fn utf8_bytes(s : String) -> Array[Byte] {
 ///|
 /// Clean-room NIST FIPS 180-4 SHA-256 hex digest over UTF-8 encoding of `input`.
 pub fn sha256_hex(input : String) -> String {
-  let k_tbl : Array[UInt] = [
+  let k_tbl : Array[UInt32] = [
     0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U,
     0x923f82a4U, 0xab1c5ed5U, 0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U,
     0x72be5d74U, 0x80deb1feU, 0x9bdc06a7U, 0xc19bf174U, 0xe49b69c1U, 0xefbe4786U,
@@ -628,7 +621,7 @@ pub fn sha256_hex(input : String) -> String {
   let mut h6 = 0x1f83d9abU
   let mut h7 = 0x5be0cd19U
 
-  let w : Array[UInt] = Array::make(64, 0U)
+  let w : Array[UInt32] = Array::make(64, 0U)
   let n_blocks = msg.length() / 64
   for blk in 0..<n_blocks {
     let base = blk * 64

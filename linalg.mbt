@@ -1,6 +1,9 @@
 ///|
 /// Dot product of two equal-length vectors.
-pub fn vec_dot(a : Array[Double], b : Array[Double]) -> Result[Double, PlsError] {
+pub fn vec_dot(
+  a : Array[Double],
+  b : Array[Double],
+) -> Result[Double, PlsError] {
   if a.length() != b.length() {
     return Err(
       InvalidDimension(
@@ -62,7 +65,7 @@ pub fn mat_mul(a : Matrix, b : Matrix) -> Result[Matrix, PlsError] {
       }
     }
   }
-  Ok({ rows: m, cols: n, data: out })
+  Ok({ rows: m, cols: n, data: out, })
 }
 
 ///|
@@ -95,7 +98,7 @@ pub fn mat_t_mul(a : Matrix, b : Matrix) -> Result[Matrix, PlsError] {
       }
     }
   }
-  Ok({ rows: m, cols: n, data: out })
+  Ok({ rows: m, cols: n, data: out, })
 }
 
 ///|
@@ -127,7 +130,7 @@ pub fn mat_mul_t(a : Matrix, b : Matrix) -> Result[Matrix, PlsError] {
       out[c_base + j] = acc
     }
   }
-  Ok({ rows: m, cols: n, data: out })
+  Ok({ rows: m, cols: n, data: out, })
 }
 
 ///|
@@ -197,7 +200,7 @@ pub fn mat_sub(a : Matrix, b : Matrix) -> Result[Matrix, PlsError] {
   for i in 0..<a.data.length() {
     out[i] = a.data[i] - b.data[i]
   }
-  Ok({ rows: a.rows, cols: a.cols, data: out })
+  Ok({ rows: a.rows, cols: a.cols, data: out, })
 }
 
 ///|
@@ -210,7 +213,7 @@ pub fn mat_add(a : Matrix, b : Matrix) -> Result[Matrix, PlsError] {
   for i in 0..<a.data.length() {
     out[i] = a.data[i] + b.data[i]
   }
-  Ok({ rows: a.rows, cols: a.cols, data: out })
+  Ok({ rows: a.rows, cols: a.cols, data: out, })
 }
 
 ///|
@@ -223,16 +226,16 @@ pub fn mat_scale(a : Matrix, alpha : Double) -> Result[Matrix, PlsError] {
   for i in 0..<a.data.length() {
     out[i] = a.data[i] * alpha
   }
-  Ok({ rows: a.rows, cols: a.cols, data: out })
+  Ok({ rows: a.rows, cols: a.cols, data: out, })
 }
 
 ///|
 /// Pre-factored dense `n x n` LU decomposition with partial pivoting (`P * A = L * U`).
 #derive(Debug, Eq, ToJson)
 pub(all) struct LuFactor {
-  n : Int
+  n : Int32
   lu : Array[Double]
-  pivots : Array[Int]
+  pivots : Array[Int32]
   min_pivot : Double
   max_pivot : Double
 }
@@ -309,7 +312,7 @@ pub fn lu_factorize(a : Matrix) -> Result[LuFactor, PlsError] {
       }
     }
   }
-  Ok({ n, lu, pivots, min_pivot: min_piv, max_pivot: max_piv })
+  Ok({ n, lu, pivots, min_pivot: min_piv, max_pivot: max_piv, })
 }
 
 ///|
@@ -348,7 +351,9 @@ pub fn LuFactor::solve_vec(
     }
     let xi = s / self.lu[ri + i]
     if !is_finite(xi) {
-      return Err(ConvergenceFailure("Non-finite solution in LU back-substitution"))
+      return Err(
+        ConvergenceFailure("Non-finite solution in LU back-substitution"),
+      )
     }
     x[i] = xi
   }
@@ -378,7 +383,7 @@ pub fn LuFactor::solve_mat(
       out[i * b.cols + col_idx] = sol[i]
     }
   }
-  Ok({ rows: self.n, cols: b.cols, data: out })
+  Ok({ rows: self.n, cols: b.cols, data: out, })
 }
 
 ///|
@@ -424,7 +429,7 @@ pub fn cholesky_lower(a : Matrix) -> Result[Matrix, PlsError] {
       }
     }
   }
-  Ok({ rows: n, cols: n, data: l })
+  Ok({ rows: n, cols: n, data: l, })
 }
 
 ///|
@@ -605,7 +610,7 @@ pub fn symmetric_eigen(a : Matrix) -> Result[EigenResult, PlsError] {
 
   Ok({
     eigenvalues: sorted_eigs,
-    eigenvectors: { rows: n, cols: n, data: sorted_v },
+    eigenvectors: { rows: n, cols: n, data: sorted_v, },
   })
 }
 
@@ -794,9 +799,9 @@ fn thin_svd_tall(a : Matrix) -> Result[SvdResult, PlsError] {
     }
   }
   Ok({
-    u: { rows: m, cols: n, data: u_data },
+    u: { rows: m, cols: n, data: u_data, },
     s: s_out,
-    vt: { rows: n, cols: n, data: vt_data },
+    vt: { rows: n, cols: n, data: vt_data, },
   })
 }
 
@@ -845,9 +850,9 @@ pub fn thin_svd(a : Matrix) -> Result[SvdResult, PlsError] {
       }
     }
     Ok({
-      u: { rows: m, cols: m, data: u_data },
+      u: { rows: m, cols: m, data: u_data, },
       s: svd_t.s,
-      vt: { rows: m, cols: n, data: vt_data },
+      vt: { rows: m, cols: n, data: vt_data, },
     })
   }
 }
@@ -862,7 +867,7 @@ pub(all) struct SplitMix64 {
 ///|
 /// Create a new SplitMix64 PRNG from a 64-bit seed.
 pub fn SplitMix64::new(seed : UInt64) -> SplitMix64 {
-  { state: seed }
+  { state: seed, }
 }
 
 ///|
@@ -976,7 +981,9 @@ pub fn regularized_incomplete_beta(
 ) -> Result[Double, PlsError] {
   if !is_finite(x) || !is_finite(a) || !is_finite(b) || a <= 0.0 || b <= 0.0 {
     return Err(
-      InvalidParameters("regularized_incomplete_beta requires finite a > 0, b > 0"),
+      InvalidParameters(
+        "regularized_incomplete_beta requires finite a > 0, b > 0",
+      ),
     )
   }
   if x <= 0.0 {
@@ -1148,7 +1155,7 @@ fn erf_approx(x : Double) -> Double {
         break
       }
     }
-    (2.0 / PI.sqrt()) * @math.exp(-z2) * sum
+    2.0 / PI.sqrt() * @math.exp(-z2) * sum
   } else {
     // Continued fraction for erfc(ax): erfc(z) = (exp(-z^2) / sqrt(pi)) * 1 / (z + (1/2)/(z + (2/2)/(z + ...)))
     let mut b = ax + 0.0

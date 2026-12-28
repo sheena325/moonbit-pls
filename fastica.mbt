@@ -2,10 +2,10 @@
 /// Configuration for FastICA blind source separation.
 #derive(Debug, Eq, ToJson)
 pub(all) struct FastIcaConfig {
-  n_components : Int
+  n_components : Int32
   algorithm : FastIcaAlgorithm
   contrast : FastIcaContrast
-  max_iter : Int
+  max_iter : Int32
   tol : Double
   seed : UInt64
 }
@@ -13,12 +13,12 @@ pub(all) struct FastIcaConfig {
 ///|
 /// Construct a default FastICA configuration (`Parallel`, `LogCosh(1.0)`, `max_iter = 400`, `tol = 1e-10`, deterministic seed).
 pub fn FastIcaConfig::default(
-  n_components : Int,
-  algorithm? : FastIcaAlgorithm = Parallel,
-  contrast? : FastIcaContrast = LogCosh(1.0),
-  seed? : UInt64 = 42UL,
+  n_components : Int32,
+  algorithm~ : FastIcaAlgorithm = Parallel,
+  contrast~ : FastIcaContrast = LogCosh(1.0),
+  seed~ : UInt64 = 42UL,
 ) -> FastIcaConfig {
-  { n_components, algorithm, contrast, max_iter: 400, tol: 1.0e-10, seed }
+  { n_components, algorithm, contrast, max_iter: 400, tol: 1.0e-10, seed, }
 }
 
 ///|
@@ -33,9 +33,9 @@ pub fn FastIcaConfig::default(
 pub(all) struct FastIcaModel {
   algorithm : FastIcaAlgorithm
   contrast : FastIcaContrast
-  n_samples : Int
-  n_features : Int
-  n_components : Int
+  n_samples : Int32
+  n_features : Int32
+  n_components : Int32
   mean : Array[Double]
   /// Whitening matrix `K (c x p)`.
   whitening : Matrix
@@ -52,7 +52,7 @@ pub(all) struct FastIcaModel {
   /// Recovered unit-variance independent sources `S (n x c)`.
   sources : Matrix
   /// Total iterations performed.
-  n_iter : Int
+  n_iter : Int32
   /// Whether fixed-point iteration satisfied `tol`.
   converged : Bool
 }
@@ -124,13 +124,13 @@ pub fn sym_decorrelation(w : Matrix) -> Result[Matrix, PlsError] {
       }
     }
   }
-  let inv_sqrt : Matrix = { rows: c, cols: c, data: inv_sqrt_data }
+  let inv_sqrt : Matrix = { rows: c, cols: c, data: inv_sqrt_data, }
   mat_mul(inv_sqrt, w)
 }
 
 ///|
 fn build_initial_w(
-  c : Int,
+  c : Int32,
   seed : UInt64,
   w_init : Matrix?,
 ) -> Result[Matrix, PlsError] {
@@ -158,7 +158,7 @@ fn build_initial_w(
       for i in 0..<(c * c) {
         raw[i] = rng.next_gaussian()
       }
-      sym_decorrelation({ rows: c, cols: c, data: raw })
+      sym_decorrelation({ rows: c, cols: c, data: raw, })
     }
   }
 }
@@ -169,13 +169,15 @@ fn build_initial_w(
 pub fn fit_fastica(
   x : Matrix,
   cfg : FastIcaConfig,
-  w_init? : Matrix? = None,
+  w_init~ : Matrix? = None,
 ) -> Result[FastIcaModel, PlsError] {
   let n = x.rows
   let p = x.cols
   let c = cfg.n_components
   if n < 2 || p < 1 {
-    return Err(InvalidDimension("FastICA requires n >= 2 samples and p >= 1 channels"))
+    return Err(
+      InvalidDimension("FastICA requires n >= 2 samples and p >= 1 channels"),
+    )
   }
   let max_c = if n < p { n } else { p }
   if c < 1 || c > max_c {
@@ -227,7 +229,7 @@ pub fn fit_fastica(
       xc_data[base + j] = x.data[base + j] - mean[j]
     }
   }
-  let xc : Matrix = { rows: n, cols: p, data: xc_data }
+  let xc : Matrix = { rows: n, cols: p, data: xc_data, }
 
   // 2. SVD whitening: X_c = U * diag(s) * Vt
   // K = sqrt(n) * diag(1/s_c) * Vt_c   (c x p)
@@ -266,8 +268,8 @@ pub fn fit_fastica(
       k_pinv_data[j * c + k] = vkj * fwd_sk
     }
   }
-  let whitening : Matrix = { rows: c, cols: p, data: k_data }
-  let whitening_pinv : Matrix = { rows: p, cols: c, data: k_pinv_data }
+  let whitening : Matrix = { rows: c, cols: p, data: k_data, }
+  let whitening_pinv : Matrix = { rows: p, cols: c, data: k_pinv_data, }
   let whitened = match mat_mul_t(xc, whitening) {
     Ok(m) => m
     Err(e) => return Err(e)
@@ -304,7 +306,8 @@ pub fn fit_fastica(
             gp_mean[i] = gp_mean[i] + gpv
             let row_base = i * c
             for j in 0..<c {
-              gtz[row_base + j] = gtz[row_base + j] + gv * whitened.data[z_base + j]
+              gtz[row_base + j] = gtz[row_base + j] +
+                gv * whitened.data[z_base + j]
             }
           }
         }
@@ -317,7 +320,8 @@ pub fn fit_fastica(
               gpi * w_cur.data[row_base + j]
           }
         }
-        let w_next = match sym_decorrelation({ rows: c, cols: c, data: w_next_data }) {
+        let w_next = match
+          sym_decorrelation({ rows: c, cols: c, data: w_next_data, }) {
           Ok(m) => m
           Err(e) => return Err(e)
         }
@@ -366,7 +370,9 @@ pub fn fit_fastica(
         }
         let n0 = vec_norm2(w_vec)
         if n0 <= 1.0e-15 {
-          return Err(SingularMatrix("Degenerate initial vector in Deflation FastICA"))
+          return Err(
+            SingularMatrix("Degenerate initial vector in Deflation FastICA"),
+          )
         }
         for j in 0..<c {
           w_vec[j] = w_vec[j] / n0
@@ -444,7 +450,7 @@ pub fn fit_fastica(
           w_data[i * c + j] = w_rows[i][j]
         }
       }
-      w_final = { rows: c, cols: c, data: w_data }
+      w_final = { rows: c, cols: c, data: w_data, }
     }
   }
 
@@ -468,7 +474,7 @@ pub fn fit_fastica(
       }
     }
   }
-  let w_orth : Matrix = { rows: c, cols: c, data: w_canon_data }
+  let w_orth : Matrix = { rows: c, cols: c, data: w_canon_data, }
 
   let unmixing = match mat_mul(w_orth, whitening) {
     Ok(m) => m
@@ -525,7 +531,7 @@ pub fn FastIcaModel::transform(
       xc_data[base + j] = x_new.data[base + j] - self.mean[j]
     }
   }
-  let xc : Matrix = { rows: x_new.rows, cols: x_new.cols, data: xc_data }
+  let xc : Matrix = { rows: x_new.rows, cols: x_new.cols, data: xc_data, }
   mat_mul_t(xc, self.unmixing)
 }
 
@@ -556,7 +562,7 @@ pub fn FastIcaModel::inverse_transform(
       out[base + j] = out[base + j] + self.mean[j]
     }
   }
-  Ok({ rows: xc_hat.rows, cols: self.n_features, data: out })
+  Ok({ rows: xc_hat.rows, cols: self.n_features, data: out, })
 }
 
 ///|
@@ -622,9 +628,7 @@ pub fn source_recovery_correlations(
   s_true : Matrix,
 ) -> Result[Array[Double], PlsError] {
   if s_est.rows != s_true.rows || s_est.cols != s_true.cols {
-    return Err(
-      InvalidDimension("source_recovery_correlations shape mismatch"),
-    )
+    return Err(InvalidDimension("source_recovery_correlations shape mismatch"))
   }
   let n = s_est.rows
   let c = s_est.cols
@@ -664,7 +668,11 @@ pub fn source_recovery_correlations(
         cov = cov + de * dt
       }
       let denom = std_e * st.sqrt()
-      corr_mat[i * c + j] = if denom > 1.0e-30 { abs_f64(cov / denom) } else { 0.0 }
+      corr_mat[i * c + j] = if denom > 1.0e-30 {
+        abs_f64(cov / denom)
+      } else {
+        0.0
+      }
     }
   }
   // Greedy maximum absolute correlation assignment (optimal for well-separated sources)

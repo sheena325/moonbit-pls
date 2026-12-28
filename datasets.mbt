@@ -48,10 +48,12 @@ pub fn nir_wide_calibration_dataset() -> DatasetTable {
     let wl = lambdas[j]
     let d1 = (wl - 1450.0) / 85.0
     let d2 = (wl - 1940.0) / 95.0
-    spec_m[j] = 0.85 * @math.exp(-0.5 * d1 * d1) + 1.15 * @math.exp(-0.5 * d2 * d2)
+    spec_m[j] = 0.85 * @math.exp(-0.5 * d1 * d1) +
+      1.15 * @math.exp(-0.5 * d2 * d2)
     let dp1 = (wl - 2180.0) / 90.0
     let dp2 = (wl - 1510.0) / 70.0
-    spec_p[j] = 1.05 * @math.exp(-0.5 * dp1 * dp1) + 0.45 * @math.exp(-0.5 * dp2 * dp2)
+    spec_p[j] = 1.05 * @math.exp(-0.5 * dp1 * dp1) +
+      0.45 * @math.exp(-0.5 * dp2 * dp2)
     let di = (wl - 1700.0) / 110.0
     spec_i[j] = 0.70 * @math.exp(-0.5 * di * di)
     spec_base[j] = 0.12 + 0.08 * (wl - 1100.0) / 1365.0
@@ -66,8 +68,8 @@ pub fn nir_wide_calibration_dataset() -> DatasetTable {
     let c_prot = 4.0 + 10.0 * rng.next_uniform()
     let c_interf = 2.0 + 8.0 * rng.next_uniform()
     let scatter = 0.85 + 0.30 * rng.next_uniform()
-    let y_moist = c_moist + 0.08 * rng.next_gaussian()
-    let y_prot = c_prot + 0.06 * rng.next_gaussian()
+    let y_moist = c_moist + 0.25 * rng.next_gaussian()
+    let y_prot = c_prot + 0.20 * rng.next_gaussian()
     y_data[i * m + 0] = y_moist
     y_data[i * m + 1] = y_prot
     for j in 0..<p {
@@ -75,14 +77,14 @@ pub fn nir_wide_calibration_dataset() -> DatasetTable {
         0.055 * c_prot * spec_p[j] +
         0.035 * c_interf * spec_i[j] +
         scatter * spec_base[j] +
-        0.0025 * rng.next_gaussian()
+        0.005 * rng.next_gaussian()
       x_data[i * p + j] = abs_val
     }
   }
 
   {
-    x: { rows: n, cols: p, data: x_data },
-    y: Some({ rows: n, cols: m, data: y_data }),
+    x: { rows: n, cols: p, data: x_data, },
+    y: Some({ rows: n, cols: m, data: y_data, }),
     x_names,
     y_names,
     sample_ids,
@@ -108,7 +110,9 @@ pub fn pls1_single_response_dataset() -> DatasetTable {
 
   // Fixed loadings from 3 latent factors into 12 correlated predictors
   let l1 = [0.9, 0.85, 0.8, 0.65, 0.2, 0.1, -0.05, 0.0, 0.15, 0.1, -0.1, 0.05]
-  let l2 = [0.1, -0.05, 0.15, 0.25, 0.88, 0.92, 0.82, 0.6, -0.1, 0.05, 0.12, -0.08]
+  let l2 = [
+    0.1, -0.05, 0.15, 0.25, 0.88, 0.92, 0.82, 0.6, -0.1, 0.05, 0.12, -0.08,
+  ]
   let l3 = [-0.05, 0.08, -0.1, 0.1, 0.05, -0.1, 0.15, 0.2, 0.85, 0.9, 0.78, 0.7]
 
   let x_data = Array::make(n * p, 0.0)
@@ -124,12 +128,16 @@ pub fn pls1_single_response_dataset() -> DatasetTable {
         l3[j] * f3 +
         0.04 * rng.next_gaussian()
     }
-    y_data[i] = 25.0 + 4.2 * f1 - 2.8 * f2 + 1.5 * f3 + 0.08 * rng.next_gaussian()
+    y_data[i] = 25.0 +
+      4.2 * f1 -
+      2.8 * f2 +
+      1.5 * f3 +
+      0.08 * rng.next_gaussian()
   }
 
   {
-    x: { rows: n, cols: p, data: x_data },
-    y: Some({ rows: n, cols: 1, data: y_data }),
+    x: { rows: n, cols: p, data: x_data, },
+    y: Some({ rows: n, cols: 1, data: y_data, }),
     x_names,
     y_names,
     sample_ids,
@@ -141,24 +149,27 @@ pub fn pls1_single_response_dataset() -> DatasetTable {
 }
 
 ///|
-/// Built-in Tier-1 synthetic **Cocktail-Party / Biosignal FastICA** benchmark (`n = 400, p = 3`).
-/// Three independent non-Gaussian waveforms (sinusoid, sawtooth ramp, square pulse) mixed linearly
-/// through an invertible `3 x 3` mixing matrix `A_true`. Both Parallel and Deflationary FastICA
-/// recover all 3 sources with Amari error `< 0.02` and correlation `> 0.999`.
+/// Built-in Tier-1 synthetic **Cocktail-Party / ECG Biosignal FastICA** benchmark (`n = 600, p = 3`).
+/// Three independent non-Gaussian waveforms (5-cycle sinusoid, 7-cycle asymmetric sawtooth,
+/// and 11-cycle super-Gaussian biphasic ECG-like spike train) mixed linearly through a known
+/// invertible `3 x 3` mixing matrix `A_true`. Both Parallel and Deflationary FastICA recover
+/// all 3 sources with Amari error `< 0.02` and correlation `> 0.999`.
 pub fn cocktail_party_ica_dataset() -> IcaBenchmarkBundle {
-  let n = 400
+  let n = 600
   let c = 3
   let s_data = Array::make(n * c, 0.0)
   for t in 0..<n {
-    let time = t.to_double() * 8.0 / n.to_double()
-    // Source 0: sinusoid (sub-Gaussian)
-    let s0 = @math.sin(2.0 * PI * 1.15 * time)
-    // Source 1: sharp sawtooth wave (asymmetric / non-Gaussian)
-    let ph1 = time * 1.73 - (time * 1.73).floor()
+    let u = t.to_double() / n.to_double()
+    // Source 0: 5-cycle sinusoid (sub-Gaussian, kurtosis ~ -1.5)
+    let s0 = @math.sin(2.0 * PI * 5.0 * u)
+    // Source 1: 7-cycle asymmetric sawtooth ramp (kurtosis ~ -1.2)
+    let ph1 = 7.0 * u + 0.13 - (7.0 * u + 0.13).floor()
     let s1 = 2.0 * ph1 - 1.0
-    // Source 2: bi-phasic square / ECG-like pulse (strongly non-Gaussian)
-    let sv = @math.sin(2.0 * PI * 0.67 * time + 0.4)
-    let s2 = if sv >= 0.0 { 1.0 } else { -1.0 }
+    // Source 2: 11-cycle biphasic ECG QRS-like spike train (super-Gaussian, kurtosis ~ +2.3)
+    let ph2 = 11.0 * u + 0.37 - (11.0 * u + 0.37).floor()
+    let d_r = (ph2 - 0.5) / 0.08
+    let d_s = (ph2 - 0.62) / 0.04
+    let s2 = @math.exp(-d_r * d_r) - 0.5 * @math.exp(-d_s * d_s)
     s_data[t * c + 0] = s0
     s_data[t * c + 1] = s1
     s_data[t * c + 2] = s2
@@ -182,7 +193,7 @@ pub fn cocktail_party_ica_dataset() -> IcaBenchmarkBundle {
       s_data[t * c + j] = s_data[t * c + j] / sd
     }
   }
-  let true_sources : Matrix = { rows: n, cols: c, data: s_data }
+  let true_sources : Matrix = { rows: n, cols: c, data: s_data, }
   // Known invertible 3 x 3 mixing matrix A_true
   let true_mixing : Matrix = {
     rows: 3,
@@ -194,14 +205,13 @@ pub fn cocktail_party_ica_dataset() -> IcaBenchmarkBundle {
     for ch in 0..<c {
       let mut acc = 0.0
       for k in 0..<c {
-        acc = acc +
-          true_sources.data[t * c + k] * true_mixing.data[ch * c + k]
+        acc = acc + true_sources.data[t * c + k] * true_mixing.data[ch * c + k]
       }
       x_data[t * c + ch] = acc
     }
   }
   let mixed : DatasetTable = {
-    x: { rows: n, cols: c, data: x_data },
+    x: { rows: n, cols: c, data: x_data, },
     y: None,
     x_names: ["mic_1", "mic_2", "mic_3"],
     y_names: [],
@@ -211,7 +221,7 @@ pub fn cocktail_party_ica_dataset() -> IcaBenchmarkBundle {
     x_unit_scale: 1.0,
     y_unit_scale: 1.0,
   }
-  { mixed, true_sources, true_mixing }
+  { mixed, true_sources, true_mixing, }
 }
 
 ///|
@@ -291,7 +301,7 @@ pub fn reactor_msp_dataset() -> ReactorMspBundle {
   }
 
   let train : DatasetTable = {
-    x: { rows: n_train, cols: p, data: train_data },
+    x: { rows: n_train, cols: p, data: train_data, },
     y: None,
     x_names: sensor_names,
     y_names: [],
@@ -302,7 +312,7 @@ pub fn reactor_msp_dataset() -> ReactorMspBundle {
     y_unit_scale: 1.0,
   }
   let monitor : DatasetTable = {
-    x: { rows: n_mon, cols: p, data: mon_data },
+    x: { rows: n_mon, cols: p, data: mon_data, },
     y: None,
     x_names: sensor_names,
     y_names: [],
@@ -312,15 +322,13 @@ pub fn reactor_msp_dataset() -> ReactorMspBundle {
     x_unit_scale: 1.0,
     y_unit_scale: 1.0,
   }
-  { train, monitor, expected_labels: labels }
+  { train, monitor, expected_labels: labels, }
 }
 
 ///|
 /// List names of all built-in benchmark datasets addressable via CLI `--dataset`.
 pub fn available_datasets() -> Array[String] {
-  [
-    "nir_wide", "pls1_calib", "cocktail_ica", "reactor_train", "reactor_monitor",
-  ]
+  ["nir_wide", "pls1_calib", "cocktail_ica", "reactor_train", "reactor_monitor"]
 }
 
 ///|

@@ -1,0 +1,110 @@
+# MoonBit PLS Executable Public API Guide (`README.mbt.md`)
+
+All code blocks below are executable MoonBit documentation tests (`mbt check`) compiled and verified automatically by `moon test` across JavaScript (`js`), WebAssembly GC (`wasm-gc`), and Native (`native`).
+
+## 1. Wide NIR Spectral Calibration (`p > n`) with SIMPLS, VIP Selection & K-Fold CV
+
+```mbt check
+///|
+test "readme wide nir simpls calibration vip and cv" {
+  let ds = @pls.nir_wide_calibration_dataset()
+  let y = ds.y.unwrap()
+  let cv = @pls.cross_validate_pls(
+    ds.x,
+    y,
+    5,
+    algorithm=Simpls,
+    scaling=AutoScale,
+    strategy=KFold(5, Some(2026UL)),
+  ).unwrap()
+  assert_true(cv.best_q2 > 0.99)
+
+  let model = @pls.fit_pls_simpls(ds.x, y, cv.best_n_components).unwrap()
+  assert_true(model.r2_y > 0.99)
+  let cert = @pls.audit_pls(ds.x, y, model, cv_opt=Some(cv)).unwrap()
+  assert_true(cert.certified)
+  assert_true(cert.score_ortho_err < 1.0e-12)
+}
+```
+
+## 2. Exact PLS1 Equivalence Between NIPALS (`PLSRegression`) and SIMPLS
+
+```mbt check
+///|
+test "readme pls1 nipals vs simpls exact equivalence" {
+  let ds = @pls.pls1_single_response_dataset()
+  let y = ds.y.unwrap()
+  let nip = @pls.fit_pls_nipals(ds.x, y, 3, scaling=AutoScale).unwrap()
+  let sim = @pls.fit_pls_simpls(ds.x, y, 3, scaling=AutoScale).unwrap()
+  assert_true(nip.coef.max_abs_diff(sim.coef).unwrap() < 1.0e-11)
+  let cert = @pls.audit_pls(ds.x, y, sim).unwrap()
+  assert_true(cert.certified)
+  assert_true(cert.pls1_simpls_nipals_coef_diff < 1.0e-11)
+}
+```
+
+## 3. FastICA Cocktail-Party Blind Source Separation (Parallel & Deflation)
+
+```mbt check
+///|
+test "readme fastica blind source separation and audit" {
+  let bundle = @pls.cocktail_party_ica_dataset()
+  let cfg = @pls.FastIcaConfig::default(
+    3,
+    algorithm=Parallel,
+    contrast=LogCosh(1.0),
+    seed=42UL,
+  )
+  let ica = @pls.fit_fastica(bundle.mixed.x, cfg).unwrap()
+  assert_true(ica.converged)
+  let amari = @pls.amari_error(ica.unmixing, bundle.true_mixing).unwrap()
+  assert_true(amari < 0.02)
+
+  let cert = @pls.audit_fastica(bundle.mixed.x, ica).unwrap()
+  assert_true(cert.certified)
+  assert_true(cert.whitening_cov_err < 1.0e-12)
+  assert_true(cert.unmixing_ortho_err < 1.0e-12)
+}
+```
+
+## 4. PCA Multivariate Statistical Process Monitoring (Hotelling `T^2` & SPE/Q-Residual)
+
+```mbt check
+///|
+test "readme pca msp reactor fault monitoring and diagnosis" {
+  let bundle = @pls.reactor_msp_dataset()
+  let pca = @pls.fit_pca_msp(bundle.train.x, 3, scaling=AutoScale).unwrap()
+  let mon = pca.monitor(bundle.monitor.x, use_phase2_limits=true).unwrap()
+  assert_eq(mon.samples[0].overall_status, @pls.Normal)
+  assert_eq(mon.samples[7].t2_status, @pls.Alarm)
+  assert_eq(mon.samples[9].spe_status, @pls.Alarm)
+  assert_eq(mon.samples[9].top_spe_fault_var, 5)
+
+  let cert = @pls.audit_pca_msp(bundle.train.x, pca).unwrap()
+  assert_true(cert.certified)
+  assert_true(cert.variance_decomp_err < 1.0e-12)
+}
+```
+
+## 5. Fail-Closed CSV Unit Normalization & Offline SVG/HTML Audit Report
+
+```mbt check
+///|
+test "readme csv unit invariance and offline svg/html report" {
+  let nir = @pls.nir_wide_calibration_dataset()
+  let csv = @pls.format_dataset_csv(
+    nir,
+    x_unit_out="MABS",
+    y_unit_out="MG_L",
+    crlf=true,
+    utf8_bom=true,
+  ).unwrap()
+  let parsed = @pls.parse_dataset_csv(csv).unwrap()
+  let y = parsed.y.unwrap()
+  let pls = @pls.fit_pls_simpls(parsed.x, y, 4).unwrap()
+  let pred = pls.predict(parsed.x).unwrap()
+  let svg = @pls.render_pls_svg(pls, y, pred, parsed.x_names).unwrap()
+  assert_true(svg.has_prefix("<svg "))
+  assert_true(svg.contains("VIP = 1.0"))
+}
+```

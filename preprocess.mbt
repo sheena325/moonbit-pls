@@ -7,7 +7,7 @@
 pub fn fit_scaler(
   x : Matrix,
   mode : ScalingMode,
-  ddof? : Int = 1,
+  ddof~ : Int32 = 1,
 ) -> Result[ScalerParams, PlsError] {
   if x.rows <= 0 || x.cols <= 0 {
     return Err(InvalidDimension("fit_scaler requires non-empty matrix"))
@@ -62,7 +62,7 @@ pub fn fit_scaler(
       }
     }
   }
-  Ok({ mode, mean, scale, ddof })
+  Ok({ mode, mean, scale, ddof, })
 }
 
 ///|
@@ -96,7 +96,7 @@ pub fn transform_matrix(
       out[base + j] = (x.data[base + j] - params.mean[j]) / sj
     }
   }
-  Ok({ rows: x.rows, cols: x.cols, data: out })
+  Ok({ rows: x.rows, cols: x.cols, data: out, })
 }
 
 ///|
@@ -106,7 +106,9 @@ pub fn inverse_transform_matrix(
   params : ScalerParams,
 ) -> Result[Matrix, PlsError] {
   if z.cols != params.mean.length() || z.cols != params.scale.length() {
-    return Err(InvalidDimension("inverse_transform_matrix column count mismatch"))
+    return Err(
+      InvalidDimension("inverse_transform_matrix column count mismatch"),
+    )
   }
   let out = Array::make(z.rows * z.cols, 0.0)
   for i in 0..<z.rows {
@@ -115,7 +117,7 @@ pub fn inverse_transform_matrix(
       out[base + j] = z.data[base + j] * params.scale[j] + params.mean[j]
     }
   }
-  Ok({ rows: z.rows, cols: z.cols, data: out })
+  Ok({ rows: z.rows, cols: z.cols, data: out, })
 }
 
 ///|
@@ -123,7 +125,7 @@ pub fn inverse_transform_matrix(
 /// Fails closed on unknown unit tokens.
 pub fn parse_x_unit(
   raw : String,
-  line_no : Int,
+  line_no : Int32,
 ) -> Result[(String, Double), PlsError] {
   match raw.trim().to_upper() {
     "ABS" | "AU" => Ok(("ABS", 1.0))
@@ -149,7 +151,7 @@ pub fn parse_x_unit(
 /// Fails closed on unknown unit tokens.
 pub fn parse_y_unit(
   raw : String,
-  line_no : Int,
+  line_no : Int32,
 ) -> Result[(String, Double), PlsError] {
   match raw.trim().to_upper() {
     "G_L" | "G/L" | "MG_ML" | "MG/ML" | "KG_M3" | "KG/M3" => Ok(("G_L", 1.0))

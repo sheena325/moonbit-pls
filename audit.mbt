@@ -4,10 +4,10 @@
 pub(all) struct PlsAuditCertificate {
   certified : Bool
   algorithm : PlsAlgorithm
-  n_samples : Int
-  n_features : Int
-  n_targets : Int
-  n_components : Int
+  n_samples : Int32
+  n_features : Int32
+  n_targets : Int32
+  n_components : Int32
   /// For SIMPLS: `||T^T T - I_A||_inf`. For NIPALS: max off-diagonal normalized cosine `|t_a^T t_b| / (||t_a|| ||t_b||)`.
   score_ortho_err : Double
   /// For PLS1 (`m == 1`): `||B_SIMPLS - B_NIPALS||_inf`. For PLS2 (`m > 1`): `0.0`.
@@ -32,9 +32,9 @@ pub(all) struct FastIcaAuditCertificate {
   certified : Bool
   algorithm : FastIcaAlgorithm
   contrast : FastIcaContrast
-  n_samples : Int
-  n_features : Int
-  n_components : Int
+  n_samples : Int32
+  n_features : Int32
+  n_components : Int32
   /// `||(1/n) * Z^T Z - I_c||_inf`.
   whitening_cov_err : Double
   /// `||W * W^T - I_c||_inf`.
@@ -43,7 +43,7 @@ pub(all) struct FastIcaAuditCertificate {
   source_cov_err : Double
   /// `||X_c_proj - S * A^T||_inf` (equals `||X_c - S * A^T||_inf` when `c == p`).
   reconstruction_err : Double
-  n_iter : Int
+  n_iter : Int32
   converged : Bool
   fingerprint_sha256 : String
   findings : Array[String]
@@ -54,9 +54,9 @@ pub(all) struct FastIcaAuditCertificate {
 #derive(Debug, Eq, ToJson)
 pub(all) struct PcaMspAuditCertificate {
   certified : Bool
-  n_samples : Int
-  n_features : Int
-  n_components : Int
+  n_samples : Int32
+  n_features : Int32
+  n_components : Int32
   /// `||P^T P - I_a||_inf`.
   loading_ortho_err : Double
   /// Relative Pythagorean variance decomposition error `| ||X_0||_F^2 - (||T P^T||_F^2 + sum SPE_i) | / max(1, ||X_0||_F^2)`.
@@ -79,7 +79,7 @@ pub(all) struct PcaMspAuditCertificate {
 #derive(Debug, Eq, ToJson)
 pub(all) struct PlsCalibrationSnapshot {
   algorithm : String
-  n_components : Int
+  n_components : Int32
   r2_x : Double
   r2_y : Double
   rmsec : Double
@@ -101,7 +101,7 @@ pub(all) struct PlsDiffReport {
   max_vip_delta : Double
   baseline_top_vip : Array[String]
   candidate_top_vip : Array[String]
-  top_vip_rank_changes : Int
+  top_vip_rank_changes : Int32
   findings : Array[String]
 }
 
@@ -132,16 +132,18 @@ pub fn audit_pls(
   x : Matrix,
   y : Matrix,
   model : PlsModel,
-  cv_opt? : PlsCvResult? = None,
-  min_q2? : Double? = None,
-  max_rmsep? : Double? = None,
-  tol? : Double = 1.0e-11,
+  cv_opt~ : PlsCvResult? = None,
+  min_q2~ : Double? = None,
+  max_rmsep~ : Double? = None,
+  tol~ : Double = 1.0e-11,
 ) -> Result[PlsAuditCertificate, PlsError] {
   if x.rows != model.n_samples ||
     x.cols != model.n_features ||
     y.rows != model.n_samples ||
     y.cols != model.n_targets {
-    return Err(InvalidDimension("audit_pls input matrices do not match model shape"))
+    return Err(
+      InvalidDimension("audit_pls input matrices do not match model shape"),
+    )
   }
   let findings : Array[String] = []
 
@@ -235,22 +237,26 @@ pub fn audit_pls(
     )
   }
 
-  // 4. Prediction consistency: physical (X B + b0) vs scaled (X_0 B_std * s_y + mean_y)
-  let y_pred_phys = match model.predict(x) {
+  // 4. Prediction consistency: physical (X B + b0) vs scaled ((X - mean_x)/s_x B_std * s_y + mean_y)
+  let y_pred_scaled = match model.predict(x) {
     Ok(m) => m
     Err(e) => return Err(e)
   }
-  let x0 = match transform_matrix(x, model.x_scaler) {
+  let xb = match mat_mul(x, model.coef) {
     Ok(m) => m
     Err(e) => return Err(e)
   }
-  let y0_hat = match mat_mul(x0, model.coef_scaled) {
-    Ok(m) => m
-    Err(e) => return Err(e)
+  let phys_data = xb.data.copy()
+  for i in 0..<x.rows {
+    let base = i * model.n_targets
+    for r in 0..<model.n_targets {
+      phys_data[base + r] = phys_data[base + r] + model.intercept[r]
+    }
   }
-  let y_pred_scaled = match inverse_transform_matrix(y0_hat, model.y_scaler) {
-    Ok(m) => m
-    Err(e) => return Err(e)
+  let y_pred_phys : Matrix = {
+    rows: x.rows,
+    cols: model.n_targets,
+    data: phys_data,
   }
   let pred_err = match y_pred_phys.max_abs_diff(y_pred_scaled) {
     Ok(d) => d
@@ -363,7 +369,7 @@ pub fn audit_pls(
 pub fn audit_fastica(
   x : Matrix,
   model : FastIcaModel,
-  tol? : Double = 1.0e-11,
+  tol~ : Double = 1.0e-11,
 ) -> Result[FastIcaAuditCertificate, PlsError] {
   if x.rows != model.n_samples || x.cols != model.n_features {
     return Err(
@@ -448,7 +454,7 @@ pub fn audit_fastica(
         xc_data[base + j] = x.data[base + j] - model.mean[j]
       }
     }
-    { rows: x.rows, cols: x.cols, data: xc_data }
+    { rows: x.rows, cols: x.cols, data: xc_data, }
   } else {
     match mat_mul_t(model.whitened, model.whitening_pinv) {
       Ok(m) => m
@@ -471,7 +477,9 @@ pub fn audit_fastica(
 
   if !model.converged {
     findings.push(
-      "FastICA did not converge within " + model.n_iter.to_string() + " iterations",
+      "FastICA did not converge within " +
+      model.n_iter.to_string() +
+      " iterations",
     )
   }
 
@@ -515,7 +523,7 @@ pub fn audit_fastica(
 pub fn audit_pca_msp(
   x : Matrix,
   model : PcaMspModel,
-  tol? : Double = 1.0e-11,
+  tol~ : Double = 1.0e-11,
 ) -> Result[PcaMspAuditCertificate, PlsError] {
   if x.rows != model.n_samples || x.cols != model.n_features {
     return Err(
@@ -620,7 +628,9 @@ pub fn audit_pca_msp(
     !is_finite(model.spe_ucl_99) ||
     model.spe_ucl_95 < 0.0 ||
     model.spe_ucl_99 < model.spe_ucl_95 {
-    findings.push("Invalid or non-monotonic Jackson-Mudholkar SPE control limits")
+    findings.push(
+      "Invalid or non-monotonic Jackson-Mudholkar SPE control limits",
+    )
   }
 
   let certified = findings.length() == 0
@@ -659,7 +669,7 @@ pub fn audit_pca_msp(
 fn top_vip_feature_names(
   names : Array[String],
   vips : Array[Double],
-  top_k : Int,
+  top_k : Int32,
 ) -> Array[String] {
   let p = vips.length()
   let k = if top_k < p { top_k } else { p }
@@ -691,7 +701,7 @@ fn top_vip_feature_names(
 pub fn snapshot_from_pls(
   model : PlsModel,
   feature_names : Array[String],
-  cv_opt? : PlsCvResult? = None,
+  cv_opt~ : PlsCvResult? = None,
 ) -> PlsCalibrationSnapshot {
   let (cv_q2, cv_rmsep) = match cv_opt {
     Some(cv) => {
@@ -727,10 +737,10 @@ pub fn snapshot_from_pls(
 pub fn diff_pls_snapshots(
   baseline : PlsCalibrationSnapshot,
   candidate : PlsCalibrationSnapshot,
-  tol_metric? : Double = 1.0e-6,
-  tol_vip? : Double = 1.0e-4,
-  top_k? : Int = 5,
-  max_rank_changes? : Int = 0,
+  tol_metric~ : Double = 1.0e-6,
+  tol_vip~ : Double = 1.0e-4,
+  top_k~ : Int32 = 5,
+  max_rank_changes~ : Int32 = 0,
 ) -> Result[PlsDiffReport, PlsError] {
   if baseline.vip_scores.length() != candidate.vip_scores.length() {
     return Err(
@@ -748,7 +758,9 @@ pub fn diff_pls_snapshots(
     tol_vip < 0.0 ||
     top_k < 1 ||
     max_rank_changes < 0 {
-    return Err(InvalidParameters("Invalid tolerance parameters in diff_pls_snapshots"))
+    return Err(
+      InvalidParameters("Invalid tolerance parameters in diff_pls_snapshots"),
+    )
   }
 
   let delta_r2_y = abs_f64(candidate.r2_y - baseline.r2_y)

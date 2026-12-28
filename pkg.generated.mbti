@@ -1,0 +1,527 @@
+// Generated file, DON'T EDIT IT
+package "moonport/pls"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const PI : Double = 3.14159265358979323846
+
+pub const PLS_EPS : Double = 1.0e-12
+
+pub fn abs_f64(Double) -> Double
+
+pub fn amari_error(Matrix, Matrix) -> Result[Double, PlsError]
+
+pub fn audit_fastica(Matrix, FastIcaModel, tol? : Double) -> Result[FastIcaAuditCertificate, PlsError]
+
+pub fn audit_pca_msp(Matrix, PcaMspModel, tol? : Double) -> Result[PcaMspAuditCertificate, PlsError]
+
+pub fn audit_pls(Matrix, Matrix, PlsModel, cv_opt? : PlsCvResult?, min_q2? : Double?, max_rmsep? : Double?, tol? : Double) -> Result[PlsAuditCertificate, PlsError]
+
+pub fn available_datasets() -> Array[String]
+
+pub fn cholesky_lower(Matrix) -> Result[Matrix, PlsError]
+
+pub fn cholesky_solve_vec(Matrix, Array[Double]) -> Result[Array[Double], PlsError]
+
+pub fn clamp_f64(Double, Double, Double) -> Double
+
+pub fn cocktail_party_ica_dataset() -> IcaBenchmarkBundle
+
+pub fn cross_validate_pls(Matrix, Matrix, Int32, algorithm? : PlsAlgorithm, scaling? : ScalingMode, strategy? : CvStrategy) -> Result[PlsCvResult, PlsError]
+
+pub fn dataset_by_name(String) -> Result[DatasetTable, PlsError]
+
+pub fn diff_pls_snapshots(PlsCalibrationSnapshot, PlsCalibrationSnapshot, tol_metric? : Double, tol_vip? : Double, top_k? : Int32, max_rank_changes? : Int32) -> Result[PlsDiffReport, PlsError]
+
+pub fn escape_xml(String) -> String
+
+pub fn f_dist_cdf(Double, Double, Double) -> Result[Double, PlsError]
+
+pub fn f_dist_quantile(Double, Double, Double) -> Result[Double, PlsError]
+
+pub fn fit_fastica(Matrix, FastIcaConfig, w_init? : Matrix?) -> Result[FastIcaModel, PlsError]
+
+pub fn fit_pca_msp(Matrix, Int32, scaling? : ScalingMode, alpha_warn? : Double, alpha_alarm? : Double) -> Result[PcaMspModel, PlsError]
+
+pub fn fit_pls(Matrix, Matrix, PlsConfig) -> Result[PlsModel, PlsError]
+
+pub fn fit_pls_nipals(Matrix, Matrix, Int32, scaling? : ScalingMode, max_iter? : Int32, tol? : Double) -> Result[PlsModel, PlsError]
+
+pub fn fit_pls_simpls(Matrix, Matrix, Int32, scaling? : ScalingMode) -> Result[PlsModel, PlsError]
+
+pub fn fit_scaler(Matrix, ScalingMode, ddof? : Int32) -> Result[ScalerParams, PlsError]
+
+pub fn format_dataset_csv(DatasetTable, x_unit_out? : String, y_unit_out? : String, crlf? : Bool, utf8_bom? : Bool) -> Result[String, PlsError]
+
+pub fn format_fixed(Double, Int32) -> String
+
+pub fn inverse_transform_matrix(Matrix, ScalerParams) -> Result[Matrix, PlsError]
+
+pub fn is_finite(Double) -> Bool
+
+pub fn lgamma(Double) -> Result[Double, PlsError]
+
+pub fn lu_factorize(Matrix) -> Result[LuFactor, PlsError]
+
+pub fn mat_add(Matrix, Matrix) -> Result[Matrix, PlsError]
+
+pub fn mat_inverse(Matrix) -> Result[Matrix, PlsError]
+
+pub fn mat_mul(Matrix, Matrix) -> Result[Matrix, PlsError]
+
+pub fn mat_mul_t(Matrix, Matrix) -> Result[Matrix, PlsError]
+
+pub fn mat_scale(Matrix, Double) -> Result[Matrix, PlsError]
+
+pub fn mat_sub(Matrix, Matrix) -> Result[Matrix, PlsError]
+
+pub fn mat_t_mul(Matrix, Matrix) -> Result[Matrix, PlsError]
+
+pub fn mat_t_vec_mul(Matrix, Array[Double]) -> Result[Array[Double], PlsError]
+
+pub fn mat_vec_mul(Matrix, Array[Double]) -> Result[Array[Double], PlsError]
+
+pub fn max_f64(Double, Double) -> Double
+
+pub fn min_f64(Double, Double) -> Double
+
+pub fn nir_wide_calibration_dataset() -> DatasetTable
+
+pub fn normal_cdf(Double) -> Double
+
+pub fn normal_quantile(Double) -> Result[Double, PlsError]
+
+pub fn parse_dataset_csv(String, n_targets? : Int32?) -> Result[DatasetTable, PlsError]
+
+pub fn parse_strict_double(String, Int32) -> Result[Double, PlsError]
+
+pub fn parse_x_unit(String, Int32) -> Result[(String, Double), PlsError]
+
+pub fn parse_y_unit(String, Int32) -> Result[(String, Double), PlsError]
+
+pub fn pls1_single_response_dataset() -> DatasetTable
+
+pub fn reactor_msp_dataset() -> ReactorMspBundle
+
+pub fn regularized_incomplete_beta(Double, Double, Double) -> Result[Double, PlsError]
+
+pub fn render_chemometrics_html_report(PlsModel, Matrix, Matrix, Array[String], PlsCvResult, PlsAuditCertificate, PcaMspModel, PcaMspMonitorResult, Array[String], PcaMspAuditCertificate, Matrix, FastIcaModel, FastIcaAuditCertificate, title? : String) -> Result[String, PlsError]
+
+pub fn render_fastica_svg(Matrix, FastIcaModel, title? : String) -> Result[String, PlsError]
+
+pub fn render_pca_msp_svg(PcaMspModel, PcaMspMonitorResult, Array[String], title? : String) -> Result[String, PlsError]
+
+pub fn render_pls_svg(PlsModel, Matrix, Matrix, Array[String], target_name? : String, target_index? : Int32, cv_opt? : PlsCvResult?, title? : String) -> Result[String, PlsError]
+
+pub fn sha256_hex(String) -> String
+
+pub fn snapshot_from_pls(PlsModel, Array[String], cv_opt? : PlsCvResult?) -> PlsCalibrationSnapshot
+
+pub fn source_recovery_correlations(Matrix, Matrix) -> Result[Array[Double], PlsError]
+
+pub fn sym_decorrelation(Matrix) -> Result[Matrix, PlsError]
+
+pub fn symmetric_eigen(Matrix) -> Result[EigenResult, PlsError]
+
+pub fn thin_svd(Matrix) -> Result[SvdResult, PlsError]
+
+pub fn transform_matrix(Matrix, ScalerParams) -> Result[Matrix, PlsError]
+
+pub fn vec_dot(Array[Double], Array[Double]) -> Result[Double, PlsError]
+
+pub fn vec_norm2(Array[Double]) -> Double
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum CvStrategy {
+  KFold(Int32, UInt64?)
+  LeaveOneOut
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct DatasetTable {
+  x : Matrix
+  y : Matrix?
+  x_names : Array[String]
+  y_names : Array[String]
+  sample_ids : Array[String]
+  x_unit : String
+  y_unit : String
+  x_unit_scale : Double
+  y_unit_scale : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct EigenResult {
+  eigenvalues : Array[Double]
+  eigenvectors : Matrix
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum FastIcaAlgorithm {
+  Parallel
+  Deflation
+}
+pub fn FastIcaAlgorithm::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct FastIcaAuditCertificate {
+  certified : Bool
+  algorithm : FastIcaAlgorithm
+  contrast : FastIcaContrast
+  n_samples : Int32
+  n_features : Int32
+  n_components : Int32
+  whitening_cov_err : Double
+  unmixing_ortho_err : Double
+  source_cov_err : Double
+  reconstruction_err : Double
+  n_iter : Int32
+  converged : Bool
+  fingerprint_sha256 : String
+  findings : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct FastIcaConfig {
+  n_components : Int32
+  algorithm : FastIcaAlgorithm
+  contrast : FastIcaContrast
+  max_iter : Int32
+  tol : Double
+  seed : UInt64
+}
+pub fn FastIcaConfig::default(Int32, algorithm? : FastIcaAlgorithm, contrast? : FastIcaContrast, seed? : UInt64) -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum FastIcaContrast {
+  LogCosh(Double)
+  Exp
+  Cube
+}
+pub fn FastIcaContrast::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct FastIcaModel {
+  algorithm : FastIcaAlgorithm
+  contrast : FastIcaContrast
+  n_samples : Int32
+  n_features : Int32
+  n_components : Int32
+  mean : Array[Double]
+  whitening : Matrix
+  whitening_pinv : Matrix
+  whitened : Matrix
+  w_orth : Matrix
+  unmixing : Matrix
+  mixing : Matrix
+  sources : Matrix
+  n_iter : Int32
+  converged : Bool
+}
+pub fn FastIcaModel::inverse_transform(Self, Matrix) -> Result[Matrix, PlsError]
+pub fn FastIcaModel::transform(Self, Matrix) -> Result[Matrix, PlsError]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum FaultStatus {
+  Normal
+  Warning
+  Alarm
+}
+pub fn FaultStatus::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct IcaBenchmarkBundle {
+  mixed : DatasetTable
+  true_sources : Matrix
+  true_mixing : Matrix
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct LuFactor {
+  n : Int32
+  lu : Array[Double]
+  pivots : Array[Int32]
+  min_pivot : Double
+  max_pivot : Double
+}
+pub fn LuFactor::solve_mat(Self, Matrix) -> Result[Matrix, PlsError]
+pub fn LuFactor::solve_vec(Self, Array[Double]) -> Result[Array[Double], PlsError]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Matrix {
+  rows : Int32
+  cols : Int32
+  data : Array[Double]
+}
+pub fn Matrix::col(Self, Int32) -> Result[Array[Double], PlsError]
+pub fn Matrix::frobenius_norm(Self) -> Double
+pub fn Matrix::frobenius_norm_sq(Self) -> Double
+pub fn Matrix::from_col(Array[Double]) -> Result[Self, PlsError]
+pub fn Matrix::from_rows(Array[Array[Double]]) -> Result[Self, PlsError]
+pub fn Matrix::get(Self, Int32, Int32) -> Result[Double, PlsError]
+pub fn Matrix::identity(Int32) -> Result[Self, PlsError]
+pub fn Matrix::max_abs_diff(Self, Self) -> Result[Double, PlsError]
+pub fn Matrix::new(Int32, Int32, Array[Double]) -> Result[Self, PlsError]
+pub fn Matrix::row(Self, Int32) -> Result[Array[Double], PlsError]
+pub fn Matrix::select_rows(Self, Array[Int32]) -> Result[Self, PlsError]
+pub fn Matrix::transpose(Self) -> Self
+pub fn Matrix::zeros(Int32, Int32) -> Result[Self, PlsError]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PcaMspAuditCertificate {
+  certified : Bool
+  n_samples : Int32
+  n_features : Int32
+  n_components : Int32
+  loading_ortho_err : Double
+  variance_decomp_err : Double
+  t2_contrib_sum_err : Double
+  spe_contrib_sum_err : Double
+  t2_ucl_95 : Double
+  t2_ucl_99 : Double
+  spe_ucl_95 : Double
+  spe_ucl_99 : Double
+  cumulative_explained_variance : Double
+  fingerprint_sha256 : String
+  findings : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PcaMspModel {
+  n_samples : Int32
+  n_features : Int32
+  n_components : Int32
+  scaler : ScalerParams
+  loadings : Matrix
+  scores : Matrix
+  all_eigenvalues : Array[Double]
+  eigenvalues : Array[Double]
+  explained_variance_ratio : Array[Double]
+  cumulative_explained_variance : Double
+  alpha_warn : Double
+  alpha_alarm : Double
+  t2_ucl_95 : Double
+  t2_ucl_99 : Double
+  t2_phase2_ucl_95 : Double
+  t2_phase2_ucl_99 : Double
+  theta1 : Double
+  theta2 : Double
+  theta3 : Double
+  h0 : Double
+  spe_ucl_95 : Double
+  spe_ucl_99 : Double
+  t2_contrib_operator : Matrix
+  train_t2 : Array[Double]
+  train_spe : Array[Double]
+}
+pub fn PcaMspModel::monitor(Self, Matrix, use_phase2_limits? : Bool) -> Result[PcaMspMonitorResult, PlsError]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PcaMspMonitorResult {
+  use_phase2_limits : Bool
+  t2_ucl_95 : Double
+  t2_ucl_99 : Double
+  spe_ucl_95 : Double
+  spe_ucl_99 : Double
+  scores : Matrix
+  samples : Array[PcaMspSampleDiagnostic]
+  n_normal : Int32
+  n_warning : Int32
+  n_alarm : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PcaMspSampleDiagnostic {
+  sample_index : Int32
+  t2 : Double
+  spe : Double
+  t2_status : FaultStatus
+  spe_status : FaultStatus
+  overall_status : FaultStatus
+  t2_contributions : Array[Double]
+  spe_contributions : Array[Double]
+  top_t2_fault_var : Int32
+  top_spe_fault_var : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum PlsAlgorithm {
+  Nipals
+  Simpls
+}
+pub fn PlsAlgorithm::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsAuditCertificate {
+  certified : Bool
+  algorithm : PlsAlgorithm
+  n_samples : Int32
+  n_features : Int32
+  n_targets : Int32
+  n_components : Int32
+  score_ortho_err : Double
+  pls1_simpls_nipals_coef_diff : Double
+  vip_mean_sq_err : Double
+  prediction_consistency_err : Double
+  r2_x : Double
+  r2_y : Double
+  rmsec : Double
+  cv_q2 : Double?
+  cv_rmsep : Double?
+  fingerprint_sha256 : String
+  findings : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsCalibrationSnapshot {
+  algorithm : String
+  n_components : Int32
+  r2_x : Double
+  r2_y : Double
+  rmsec : Double
+  cv_q2 : Double
+  cv_rmsep : Double
+  feature_names : Array[String]
+  vip_scores : Array[Double]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsConfig {
+  n_components : Int32
+  algorithm : PlsAlgorithm
+  scaling : ScalingMode
+  max_iter : Int32
+  tol : Double
+}
+pub fn PlsConfig::default(Int32, algorithm? : PlsAlgorithm, scaling? : ScalingMode) -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsCvFoldMetric {
+  n_components : Int32
+  press : Double
+  rmsep : Double
+  q2 : Double
+  rmsep_per_target : Array[Double]
+  q2_per_target : Array[Double]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsCvResult {
+  algorithm : PlsAlgorithm
+  scaling : ScalingMode
+  strategy : CvStrategy
+  n_samples : Int32
+  n_features : Int32
+  n_targets : Int32
+  max_components : Int32
+  metrics : Array[PlsCvFoldMetric]
+  best_n_components : Int32
+  best_rmsep : Double
+  best_q2 : Double
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsDiffReport {
+  passed : Bool
+  delta_r2_y : Double
+  delta_rmsec : Double
+  delta_cv_q2 : Double
+  delta_cv_rmsep : Double
+  max_vip_delta : Double
+  baseline_top_vip : Array[String]
+  candidate_top_vip : Array[String]
+  top_vip_rank_changes : Int32
+  findings : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum PlsError {
+  InvalidDimension(String)
+  InvalidParameters(String)
+  ParseError(Int32, String)
+  UnsupportedDirective(Int32, String)
+  SingularMatrix(String)
+  ConvergenceFailure(String)
+  AuditFailure(String)
+}
+pub fn PlsError::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlsModel {
+  algorithm : PlsAlgorithm
+  n_samples : Int32
+  n_features : Int32
+  n_targets : Int32
+  n_components : Int32
+  x_scaler : ScalerParams
+  y_scaler : ScalerParams
+  x_scores : Matrix
+  y_scores : Matrix
+  x_loadings : Matrix
+  y_loadings : Matrix
+  x_weights : Matrix
+  y_weights : Matrix
+  x_rotations : Matrix
+  coef_scaled : Matrix
+  coef : Matrix
+  intercept : Array[Double]
+  vip_scores : Array[Double]
+  r2_x : Double
+  r2_y : Double
+  r2_y_per_target : Array[Double]
+  rmsec : Double
+  rmsec_per_target : Array[Double]
+  n_iter : Array[Int32]
+}
+pub fn PlsModel::predict(Self, Matrix) -> Result[Matrix, PlsError]
+pub fn PlsModel::transform_x(Self, Matrix) -> Result[Matrix, PlsError]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ReactorMspBundle {
+  train : DatasetTable
+  monitor : DatasetTable
+  expected_labels : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ScalerParams {
+  mode : ScalingMode
+  mean : Array[Double]
+  scale : Array[Double]
+  ddof : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum ScalingMode {
+  MeanCenter
+  AutoScale
+  Pareto
+}
+pub fn ScalingMode::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SplitMix64 {
+  mut state : UInt64
+}
+pub fn SplitMix64::new(UInt64) -> Self
+pub fn SplitMix64::next_gaussian(Self) -> Double
+pub fn SplitMix64::next_u64(Self) -> UInt64
+pub fn SplitMix64::next_uniform(Self) -> Double
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SvdResult {
+  u : Matrix
+  s : Array[Double]
+  vt : Matrix
+}
+
+// Type aliases
+
+// Traits

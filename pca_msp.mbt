@@ -25,9 +25,9 @@ pub fn FaultStatus::to_string(self : FaultStatus) -> String {
 /// Hotelling `T^2` (`F`-distribution) and SPE / `Q`-Residual (Jackson-Mudholkar 1979) control limits.
 #derive(Debug, Eq, ToJson)
 pub(all) struct PcaMspModel {
-  n_samples : Int
-  n_features : Int
-  n_components : Int
+  n_samples : Int32
+  n_features : Int32
+  n_components : Int32
   scaler : ScalerParams
   /// Orthonormal PCA loading matrix `P (p x a)` satisfying `P^T P = I_a`.
   loadings : Matrix
@@ -74,7 +74,7 @@ pub(all) struct PcaMspModel {
 /// Per-sample process monitoring diagnostic with exact Westerhuis variable fault contributions.
 #derive(Debug, Eq, ToJson)
 pub(all) struct PcaMspSampleDiagnostic {
-  sample_index : Int
+  sample_index : Int32
   t2 : Double
   spe : Double
   t2_status : FaultStatus
@@ -85,9 +85,9 @@ pub(all) struct PcaMspSampleDiagnostic {
   /// Non-negative per-variable `SPE` contributions (`e_j^2`) summing exactly to `spe`.
   spe_contributions : Array[Double]
   /// Index of variable with largest `T^2` contribution.
-  top_t2_fault_var : Int
+  top_t2_fault_var : Int32
   /// Index of variable with largest `SPE` contribution.
-  top_spe_fault_var : Int
+  top_spe_fault_var : Int32
 }
 
 ///|
@@ -101,9 +101,9 @@ pub(all) struct PcaMspMonitorResult {
   spe_ucl_99 : Double
   scores : Matrix
   samples : Array[PcaMspSampleDiagnostic]
-  n_normal : Int
-  n_warning : Int
-  n_alarm : Int
+  n_normal : Int32
+  n_warning : Int32
+  n_alarm : Int32
 }
 
 ///|
@@ -158,10 +158,10 @@ fn worst_status(a : FaultStatus, b : FaultStatus) -> FaultStatus {
 /// Fit a PCA Multivariate Statistical Process Monitoring model on in-control training data `x (n x p)`.
 pub fn fit_pca_msp(
   x : Matrix,
-  n_components : Int,
-  scaling? : ScalingMode = AutoScale,
-  alpha_warn? : Double = 0.05,
-  alpha_alarm? : Double = 0.01,
+  n_components : Int32,
+  scaling~ : ScalingMode = AutoScale,
+  alpha_warn~ : Double = 0.05,
+  alpha_alarm~ : Double = 0.01,
 ) -> Result[PcaMspModel, PlsError] {
   let n = x.rows
   let p = x.cols
@@ -251,7 +251,7 @@ pub fn fit_pca_msp(
       p_data[j * n_components + k] = svd.vt.data[k * p + j]
     }
   }
-  let loadings : Matrix = { rows: p, cols: n_components, data: p_data }
+  let loadings : Matrix = { rows: p, cols: n_components, data: p_data, }
   let scores = match mat_mul(x0, loadings) {
     Ok(m) => m
     Err(e) => return Err(e)
@@ -297,7 +297,8 @@ pub fn fit_pca_msp(
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let spe_ucl_99 = match jackson_mudholkar_ucl(theta1, theta2, h0, alpha_alarm) {
+  let spe_ucl_99 = match
+    jackson_mudholkar_ucl(theta1, theta2, h0, alpha_alarm) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
@@ -309,11 +310,12 @@ pub fn fit_pca_msp(
     for i in 0..<p {
       let pik = loadings.data[i * n_components + k] * inv_s
       for j in 0..<p {
-        m_data[i * p + j] = m_data[i * p + j] + pik * loadings.data[j * n_components + k]
+        m_data[i * p + j] = m_data[i * p + j] +
+          pik * loadings.data[j * n_components + k]
       }
     }
   }
-  let t2_contrib_operator : Matrix = { rows: p, cols: p, data: m_data }
+  let t2_contrib_operator : Matrix = { rows: p, cols: p, data: m_data, }
 
   // Training T^2 and SPE statistics
   let train_t2 = Array::make(n, 0.0)
@@ -374,7 +376,7 @@ pub fn fit_pca_msp(
 pub fn PcaMspModel::monitor(
   self : PcaMspModel,
   x_new : Matrix,
-  use_phase2_limits? : Bool = true,
+  use_phase2_limits~ : Bool = true,
 ) -> Result[PcaMspMonitorResult, PlsError] {
   if x_new.cols != self.n_features {
     return Err(

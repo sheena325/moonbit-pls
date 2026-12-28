@@ -4,7 +4,7 @@
 /// Rejects empty tokens, `NaN`, `Inf`, `-Inf`, and malformed characters with 1-based line diagnostics.
 pub fn parse_strict_double(
   raw : String,
-  line_no : Int,
+  line_no : Int32,
 ) -> Result[Double, PlsError] {
   let trimmed = raw.trim().to_owned()
   if trimmed.length() == 0 {
@@ -56,14 +56,21 @@ pub fn parse_strict_double(
       sb.write_char('e')
     } else if ch == '+' || ch == '-' {
       let valid_pos = idx == 0 ||
-        (idx > 0 &&
-        (chars[idx - 1] == 'e' ||
-        chars[idx - 1] == 'E' ||
-        chars[idx - 1] == 'd' ||
-        chars[idx - 1] == 'D'))
+        (
+          idx > 0 &&
+          (
+            chars[idx - 1] == 'e' ||
+            chars[idx - 1] == 'E' ||
+            chars[idx - 1] == 'd' ||
+            chars[idx - 1] == 'D'
+          )
+        )
       if !valid_pos || idx == chars.length() - 1 {
         return Err(
-          ParseError(line_no, "Malformed sign in numeric literal '" + trimmed + "'"),
+          ParseError(
+            line_no,
+            "Malformed sign in numeric literal '" + trimmed + "'",
+          ),
         )
       }
       sb.write_char(ch)
@@ -77,10 +84,12 @@ pub fn parse_strict_double(
     }
   }
   if !has_digit {
-    return Err(ParseError(line_no, "No digits in numeric literal '" + trimmed + "'"))
+    return Err(
+      ParseError(line_no, "No digits in numeric literal '" + trimmed + "'"),
+    )
   }
   let normalized = sb.to_string()
-  let parsed : Result[Double, Error] = try Ok(@string.parse_double(normalized)) catch {
+  let parsed : Result[Double, Error] = Ok(@string.parse_double(normalized)) catch {
     e => Err(e)
   }
   match parsed {
@@ -101,10 +110,12 @@ pub fn parse_strict_double(
 }
 
 ///|
-fn parse_positive_int(raw : String, line_no : Int) -> Result[Int, PlsError] {
+fn parse_positive_int(raw : String, line_no : Int32) -> Result[Int32, PlsError] {
   let trimmed = raw.trim().to_owned()
   if trimmed.length() == 0 {
-    return Err(ParseError(line_no, "Expected positive integer, got empty value"))
+    return Err(
+      ParseError(line_no, "Expected positive integer, got empty value"),
+    )
   }
   let mut acc = 0
   for ch in trimmed {
@@ -191,7 +202,7 @@ fn split_lines_crlf(raw : String) -> Array[String] {
 }
 
 ///|
-fn find_char_index(s : String, target : Char) -> Int {
+fn find_char_index(s : String, target : Char) -> Int32 {
   let chars = s.to_array()
   for i in 0..<chars.length() {
     if chars[i] == target {
@@ -254,19 +265,19 @@ fn is_semantic_directive_keyword(tok : String) -> Bool {
 /// `PlsError::UnsupportedDirective(line_no, ...)`.
 pub fn parse_dataset_csv(
   raw : String,
-  n_targets? : Int? = None,
+  n_targets~ : Int32? = None,
 ) -> Result[DatasetTable, PlsError] {
   let lines = split_lines_crlf(raw)
   let mut x_unit_label = "UNITLESS"
   let mut x_unit_scale = 1.0
   let mut y_unit_label = "UNITLESS"
   let mut y_unit_scale = 1.0
-  let mut dir_targets : Int? = None
+  let mut dir_targets : Int32? = None
   let mut dir_y_cols : Array[String]? = None
 
   let mut header : Array[String]? = None
   let mut header_line = 0
-  let data_rows : Array[(Int, Array[String])] = []
+  let data_rows : Array[(Int32, Array[String])] = []
 
   for idx in 0..<lines.length() {
     let line_no = idx + 1
@@ -326,7 +337,9 @@ pub fn parse_dataset_csv(
             }
             if cleaned.length() == 0 {
               return Err(
-                ParseError(line_no, "# Y_COLS directive must list at least one column"),
+                ParseError(
+                  line_no, "# Y_COLS directive must list at least one column",
+                ),
               )
             }
             dir_y_cols = Some(cleaned)
@@ -455,7 +468,7 @@ pub fn parse_dataset_csv(
     }
     None =>
       match dir_y_cols {
-        Some(wanted) => {
+        Some(wanted) =>
           for w in wanted {
             let mut found = false
             for j in 0..<total_num_cols {
@@ -468,12 +481,13 @@ pub fn parse_dataset_csv(
               return Err(
                 ParseError(
                   header_line,
-                  "Column '" + w + "' listed in # Y_COLS not found in CSV header",
+                  "Column '" +
+                  w +
+                  "' listed in # Y_COLS not found in CSV header",
                 ),
               )
             }
           }
-        }
         None =>
           for j in 0..<total_num_cols {
             if is_default_y_column_name(hdr[num_start + j]) {
@@ -483,8 +497,8 @@ pub fn parse_dataset_csv(
       }
   }
 
-  let x_indices : Array[Int] = []
-  let y_indices : Array[Int] = []
+  let x_indices : Array[Int32] = []
+  let y_indices : Array[Int32] = []
   let x_names : Array[String] = []
   let y_names : Array[String] = []
   for j in 0..<total_num_cols {
@@ -532,9 +546,9 @@ pub fn parse_dataset_csv(
     }
   }
 
-  let x_mat : Matrix = { rows: n_rows, cols: p, data: x_data }
+  let x_mat : Matrix = { rows: n_rows, cols: p, data: x_data, }
   let y_mat : Matrix? = if m > 0 {
-    Some({ rows: n_rows, cols: m, data: y_data })
+    Some({ rows: n_rows, cols: m, data: y_data, })
   } else {
     None
   }
@@ -558,10 +572,10 @@ pub fn parse_dataset_csv(
 /// optional CRLF line endings, and optional UTF-8 BOM for round-trip & invariance tests.
 pub fn format_dataset_csv(
   tbl : DatasetTable,
-  x_unit_out? : String = "",
-  y_unit_out? : String = "",
-  crlf? : Bool = false,
-  utf8_bom? : Bool = false,
+  x_unit_out~ : String = "",
+  y_unit_out~ : String = "",
+  crlf~ : Bool = false,
+  utf8_bom~ : Bool = false,
 ) -> Result[String, PlsError] {
   let eol = if crlf { "\r\n" } else { "\n" }
   let x_u = if x_unit_out.length() == 0 { tbl.x_unit } else { x_unit_out }

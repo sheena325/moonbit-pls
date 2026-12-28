@@ -7,18 +7,16 @@ pub fn render_pls_svg(
   y_true : Matrix,
   y_pred : Matrix,
   feature_names : Array[String],
-  target_name? : String = "y_0",
-  target_index? : Int = 0,
-  cv_opt? : PlsCvResult? = None,
-  title? : String = "MoonBit PLS Calibration & VIP Feature Importance",
+  target_name~ : String = "y_0",
+  target_index~ : Int32 = 0,
+  cv_opt~ : PlsCvResult? = None,
+  title~ : String = "MoonBit PLS Calibration & VIP Feature Importance",
 ) -> Result[String, PlsError] {
   if y_true.rows != y_pred.rows || y_true.cols != y_pred.cols {
     return Err(InvalidDimension("render_pls_svg y_true/y_pred shape mismatch"))
   }
   if target_index < 0 || target_index >= y_true.cols {
-    return Err(
-      InvalidParameters("render_pls_svg target_index out of bounds"),
-    )
+    return Err(InvalidParameters("render_pls_svg target_index out of bounds"))
   }
   let n = y_true.rows
   let m = y_true.cols
@@ -61,7 +59,9 @@ pub fn render_pls_svg(
   sb.write_string(
     "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 980 420\" width=\"980\" height=\"420\" font-family=\"system-ui, -apple-system, sans-serif\">\n",
   )
-  sb.write_string("<rect width=\"980\" height=\"420\" fill=\"#0f172a\" rx=\"10\"/>\n")
+  sb.write_string(
+    "<rect width=\"980\" height=\"420\" fill=\"#0f172a\" rx=\"10\"/>\n",
+  )
   sb.write_string(
     "<text x=\"24\" y=\"32\" fill=\"#f8fafc\" font-size=\"16\" font-weight=\"700\">" +
     escape_xml(title) +
@@ -186,7 +186,7 @@ pub fn render_pls_svg(
   let bar_w = max_f64(2.0, bar_step * 0.72)
   for j in 0..<p {
     let v = model.vip_scores[j]
-    let bh = (v / max_vip) * rh
+    let bh = v / max_vip * rh
     let bx = rx0 + j.to_double() * bar_step + 0.5 * (bar_step - bar_w)
     let by = ry0 + rh - bh
     let fill = if v >= 1.0 { "#f59e0b" } else { "#475569" }
@@ -205,7 +205,7 @@ pub fn render_pls_svg(
     )
   }
   // VIP = 1.0 horizontal threshold line
-  let y_one = ry0 + rh - (1.0 / max_vip) * rh
+  let y_one = ry0 + rh - 1.0 / max_vip * rh
   sb.write_string(
     "<line x1=\"495\" y1=\"" +
     format_fixed(y_one, 2) +
@@ -271,11 +271,13 @@ pub fn render_pca_msp_svg(
   model : PcaMspModel,
   monitor : PcaMspMonitorResult,
   sensor_names : Array[String],
-  title? : String = "PCA Multivariate Statistical Process Control (Hotelling T^2 & SPE/Q)",
+  title~ : String = "PCA Multivariate Statistical Process Control (Hotelling T^2 & SPE/Q)",
 ) -> Result[String, PlsError] {
   let n = monitor.samples.length()
   if n == 0 {
-    return Err(InvalidDimension("render_pca_msp_svg requires at least one sample"))
+    return Err(
+      InvalidDimension("render_pca_msp_svg requires at least one sample"),
+    )
   }
 
   let mut max_t2 = monitor.t2_ucl_99 * 1.15
@@ -293,7 +295,9 @@ pub fn render_pca_msp_svg(
   sb.write_string(
     "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 980 480\" width=\"980\" height=\"480\" font-family=\"system-ui, -apple-system, sans-serif\">\n",
   )
-  sb.write_string("<rect width=\"980\" height=\"480\" fill=\"#0f172a\" rx=\"10\"/>\n")
+  sb.write_string(
+    "<rect width=\"980\" height=\"480\" fill=\"#0f172a\" rx=\"10\"/>\n",
+  )
   sb.write_string(
     "<text x=\"24\" y=\"30\" fill=\"#f8fafc\" font-size=\"16\" font-weight=\"700\">" +
     escape_xml(title) +
@@ -430,7 +434,11 @@ pub fn render_pca_msp_svg(
         "\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n",
       )
       if st == Alarm {
-        let var_idx = if is_t2 { s.top_t2_fault_var } else { s.top_spe_fault_var }
+        let var_idx = if is_t2 {
+          s.top_t2_fault_var
+        } else {
+          s.top_spe_fault_var
+        }
         let vname = if var_idx < sensor_names.length() {
           sensor_names[var_idx]
         } else {
@@ -478,7 +486,7 @@ pub fn render_pca_msp_svg(
 pub fn render_fastica_svg(
   x_mixed : Matrix,
   ica : FastIcaModel,
-  title? : String = "FastICA Blind Source Separation: Mixed Channels vs. Recovered Sources",
+  title~ : String = "FastICA Blind Source Separation: Mixed Channels vs. Recovered Sources",
 ) -> Result[String, PlsError] {
   if x_mixed.rows != ica.n_samples {
     return Err(InvalidDimension("render_fastica_svg sample count mismatch"))
@@ -555,7 +563,8 @@ pub fn render_fastica_svg(
       let mut first = true
       let mut t = 0
       while t < n {
-        let sx = 43.0 + t.to_double() / max_f64(1.0, (n - 1).to_double()) * 424.0
+        let sx = 43.0 +
+          t.to_double() / max_f64(1.0, (n - 1).to_double()) * 424.0
         let v = x_mixed.data[t * x_mixed.cols + ch]
         let sy = py0 + ph - 8.0 - (v - mn) / sp * (ph - 16.0)
         if !first {
@@ -602,7 +611,8 @@ pub fn render_fastica_svg(
       let mut first = true
       let mut t = 0
       while t < n {
-        let sx = 523.0 + t.to_double() / max_f64(1.0, (n - 1).to_double()) * 424.0
+        let sx = 523.0 +
+          t.to_double() / max_f64(1.0, (n - 1).to_double()) * 424.0
         let v = ica.sources.data[t * ica.n_components + ch]
         let sy = py0 + ph - 8.0 - (v - mn) / sp * (ph - 16.0)
         if !first {
@@ -650,15 +660,16 @@ pub fn render_chemometrics_html_report(
   ica_mixed : Matrix,
   ica_model : FastIcaModel,
   ica_cert : FastIcaAuditCertificate,
-  title? : String = "MoonBit PLS Chemometrics & Process Monitoring Audit Report",
+  title~ : String = "MoonBit PLS Chemometrics & Process Monitoring Audit Report",
 ) -> Result[String, PlsError] {
-  let svg_pls = match render_pls_svg(
-    pls_model,
-    pls_y_true,
-    pls_y_pred,
-    pls_feature_names,
-    cv_opt=Some(pls_cv),
-  ) {
+  let svg_pls = match
+    render_pls_svg(
+      pls_model,
+      pls_y_true,
+      pls_y_pred,
+      pls_feature_names,
+      cv_opt=Some(pls_cv),
+    ) {
     Ok(s) => s
     Err(e) => return Err(e)
   }
@@ -673,28 +684,70 @@ pub fn render_chemometrics_html_report(
 
   let all_ok = pls_cert.certified && pca_cert.certified && ica_cert.certified
   let badge_cls = if all_ok { "badge-pass" } else { "badge-fail" }
-  let badge_txt = if all_ok { "ALL CERTIFICATES CERTIFIED" } else { "AUDIT FAILED" }
+  let badge_txt = if all_ok {
+    "ALL CERTIFICATES CERTIFIED"
+  } else {
+    "AUDIT FAILED"
+  }
 
   let sb = StringBuilder()
-  sb.write_string("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n")
+  sb.write_string(
+    "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n",
+  )
   sb.write_string("<title>" + escape_xml(title) + "</title>\n")
   sb.write_string(
     "<style>body{margin:0;padding:24px;background:#020617;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;line-height:1.5}.wrap{max-width:1040px;margin:0 auto}h1,h2{color:#f8fafc}.card{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:18px;margin-bottom:20px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0}.kpi{background:#1e293b;border-radius:8px;padding:12px}.kpi .lbl{font-size:11px;color:#94a3b8;text-transform:uppercase}.kpi .val{font-size:20px;font-weight:700;color:#38bdf8}.badge-pass{display:inline-block;padding:4px 12px;border-radius:999px;background:#14532d;color:#86efac;font-weight:700;font-size:12px}.badge-fail{display:inline-block;padding:4px 12px;border-radius:999px;background:#7f1d1d;color:#fca5a5;font-weight:700;font-size:12px}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th,td{padding:8px 10px;border-bottom:1px solid #1e293b;text-align:left}th{color:#94a3b8;background:#1e293b}code{color:#fcd34d;font-size:12px}.svg-box{overflow-x:auto;margin-top:12px}</style>\n</head>\n<body>\n<div class=\"wrap\">\n",
   )
   sb.write_string("<h1>" + escape_xml(title) + "</h1>\n")
-  sb.write_string("<p><span class=\"" + badge_cls + "\">" + badge_txt + "</span></p>\n")
+  sb.write_string(
+    "<p><span class=\"" + badge_cls + "\">" + badge_txt + "</span></p>\n",
+  )
 
   // Section 1: PLS Calibration & CV
-  sb.write_string("<div class=\"card\">\n<h2>1. Partial Least Squares Calibration &amp; Cross-Validation</h2>\n<div class=\"kpis\">\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Algorithm / Components</div><div class=\"val\">" + escape_xml(pls_model.algorithm.to_string()) + " (A=" + pls_model.n_components.to_string() + ")</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">R2_Y / RMSEC</div><div class=\"val\">" + format_fixed(pls_model.r2_y, 4) + " / " + format_fixed(pls_model.rmsec, 4) + "</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Best CV Q2 (A*=" + pls_cv.best_n_components.to_string() + ")</div><div class=\"val\">" + format_fixed(pls_cv.best_q2, 4) + "</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Score Ortho Err</div><div class=\"val\">" + pls_cert.score_ortho_err.to_string() + "</div></div>\n")
-  sb.write_string("</div>\n<p>Certificate SHA-256: <code>" + escape_xml(pls_cert.fingerprint_sha256) + "</code></p>\n")
+  sb.write_string(
+    "<div class=\"card\">\n<h2>1. Partial Least Squares Calibration &amp; Cross-Validation</h2>\n<div class=\"kpis\">\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Algorithm / Components</div><div class=\"val\">" +
+    escape_xml(pls_model.algorithm.to_string()) +
+    " (A=" +
+    pls_model.n_components.to_string() +
+    ")</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">R2_Y / RMSEC</div><div class=\"val\">" +
+    format_fixed(pls_model.r2_y, 4) +
+    " / " +
+    format_fixed(pls_model.rmsec, 4) +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Best CV Q2 (A*=" +
+    pls_cv.best_n_components.to_string() +
+    ")</div><div class=\"val\">" +
+    format_fixed(pls_cv.best_q2, 4) +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Score Ortho Err</div><div class=\"val\">" +
+    pls_cert.score_ortho_err.to_string() +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "</div>\n<p>Certificate SHA-256: <code>" +
+    escape_xml(pls_cert.fingerprint_sha256) +
+    "</code></p>\n",
+  )
   sb.write_string("<div class=\"svg-box\">" + svg_pls + "</div>\n")
-  sb.write_string("<table><thead><tr><th>Components (A)</th><th>PRESS</th><th>RMSEP</th><th>Q^2</th></tr></thead><tbody>\n")
+  sb.write_string(
+    "<table><thead><tr><th>Components (A)</th><th>PRESS</th><th>RMSEP</th><th>Q^2</th></tr></thead><tbody>\n",
+  )
   for m_entry in pls_cv.metrics {
-    let star = if m_entry.n_components == pls_cv.best_n_components { " *" } else { "" }
+    let star = if m_entry.n_components == pls_cv.best_n_components {
+      " *"
+    } else {
+      ""
+    }
     sb.write_string(
       "<tr><td>" +
       m_entry.n_components.to_string() +
@@ -711,14 +764,44 @@ pub fn render_chemometrics_html_report(
   sb.write_string("</tbody></table>\n</div>\n")
 
   // Section 2: PCA-MSP Control Charts
-  sb.write_string("<div class=\"card\">\n<h2>2. PCA Multivariate Statistical Process Monitoring</h2>\n<div class=\"kpis\">\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Hotelling T2 UCL (95/99%)</div><div class=\"val\">" + format_fixed(pca_mon.t2_ucl_95, 2) + " / " + format_fixed(pca_mon.t2_ucl_99, 2) + "</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">SPE UCL (95/99%)</div><div class=\"val\">" + format_fixed(pca_mon.spe_ucl_95, 2) + " / " + format_fixed(pca_mon.spe_ucl_99, 2) + "</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Monitored Alarms</div><div class=\"val\">" + pca_mon.n_alarm.to_string() + " / " + pca_mon.samples.length().to_string() + "</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Variance Decomp Err</div><div class=\"val\">" + pca_cert.variance_decomp_err.to_string() + "</div></div>\n")
-  sb.write_string("</div>\n<p>Certificate SHA-256: <code>" + escape_xml(pca_cert.fingerprint_sha256) + "</code></p>\n")
+  sb.write_string(
+    "<div class=\"card\">\n<h2>2. PCA Multivariate Statistical Process Monitoring</h2>\n<div class=\"kpis\">\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Hotelling T2 UCL (95/99%)</div><div class=\"val\">" +
+    format_fixed(pca_mon.t2_ucl_95, 2) +
+    " / " +
+    format_fixed(pca_mon.t2_ucl_99, 2) +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">SPE UCL (95/99%)</div><div class=\"val\">" +
+    format_fixed(pca_mon.spe_ucl_95, 2) +
+    " / " +
+    format_fixed(pca_mon.spe_ucl_99, 2) +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Monitored Alarms</div><div class=\"val\">" +
+    pca_mon.n_alarm.to_string() +
+    " / " +
+    pca_mon.samples.length().to_string() +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Variance Decomp Err</div><div class=\"val\">" +
+    pca_cert.variance_decomp_err.to_string() +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "</div>\n<p>Certificate SHA-256: <code>" +
+    escape_xml(pca_cert.fingerprint_sha256) +
+    "</code></p>\n",
+  )
   sb.write_string("<div class=\"svg-box\">" + svg_pca + "</div>\n")
-  sb.write_string("<table><thead><tr><th>Batch</th><th>T^2</th><th>SPE/Q</th><th>Status</th><th>Top T^2 Var</th><th>Top SPE Var</th></tr></thead><tbody>\n")
+  sb.write_string(
+    "<table><thead><tr><th>Batch</th><th>T^2</th><th>SPE/Q</th><th>Status</th><th>Top T^2 Var</th><th>Top SPE Var</th></tr></thead><tbody>\n",
+  )
   for s in pca_mon.samples {
     let t2v = if s.top_t2_fault_var < pca_sensor_names.length() {
       pca_sensor_names[s.top_t2_fault_var]
@@ -749,12 +832,36 @@ pub fn render_chemometrics_html_report(
   sb.write_string("</tbody></table>\n</div>\n")
 
   // Section 3: FastICA Blind Source Separation
-  sb.write_string("<div class=\"card\">\n<h2>3. FastICA Blind Source Separation</h2>\n<div class=\"kpis\">\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Whitening Cov Err</div><div class=\"val\">" + ica_cert.whitening_cov_err.to_string() + "</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Unmixing Ortho Err</div><div class=\"val\">" + ica_cert.unmixing_ortho_err.to_string() + "</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Reconstruction Err</div><div class=\"val\">" + ica_cert.reconstruction_err.to_string() + "</div></div>\n")
-  sb.write_string("<div class=\"kpi\"><div class=\"lbl\">Iterations / Converged</div><div class=\"val\">" + ica_cert.n_iter.to_string() + " / " + ica_cert.converged.to_string() + "</div></div>\n")
-  sb.write_string("</div>\n<p>Certificate SHA-256: <code>" + escape_xml(ica_cert.fingerprint_sha256) + "</code></p>\n")
+  sb.write_string(
+    "<div class=\"card\">\n<h2>3. FastICA Blind Source Separation</h2>\n<div class=\"kpis\">\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Whitening Cov Err</div><div class=\"val\">" +
+    ica_cert.whitening_cov_err.to_string() +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Unmixing Ortho Err</div><div class=\"val\">" +
+    ica_cert.unmixing_ortho_err.to_string() +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Reconstruction Err</div><div class=\"val\">" +
+    ica_cert.reconstruction_err.to_string() +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "<div class=\"kpi\"><div class=\"lbl\">Iterations / Converged</div><div class=\"val\">" +
+    ica_cert.n_iter.to_string() +
+    " / " +
+    ica_cert.converged.to_string() +
+    "</div></div>\n",
+  )
+  sb.write_string(
+    "</div>\n<p>Certificate SHA-256: <code>" +
+    escape_xml(ica_cert.fingerprint_sha256) +
+    "</code></p>\n",
+  )
   sb.write_string("<div class=\"svg-box\">" + svg_ica + "</div>\n</div>\n")
 
   sb.write_string("</div>\n</body>\n</html>\n")
