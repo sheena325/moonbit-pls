@@ -1,0 +1,84 @@
+MoonBit PLS (moonport/pls)
+Copyright 2026 moonport contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+All MoonBit source code, dense linear algebra (one-sided Hestenes-Jacobi thin
+SVD, symmetric cyclic Jacobi eigendecomposition, pivoted LU factorization,
+Cholesky decomposition, regularized incomplete beta F-distribution quantiles,
+and SplitMix64 deterministic PRNG), preprocessing scalers (MeanCenter,
+AutoScale, Pareto), SIMPLS and NIPALS Partial Least Squares (PLS1/PLS2)
+engines, Variable Importance in Projection (VIP), deterministic K-fold and
+Leave-One-Out cross-validation, Parallel and Deflationary FastICA with
+LogCosh/Exp/Cube contrast functions, PCA Multivariate Statistical Process
+Monitoring (Hotelling T^2, Jackson-Mudholkar SPE/Q-residual, and Westerhuis
+variable fault contributions), fail-closed CSV/chemometric table parser with
+physical unit normalization, FIPS 180-4 SHA-256 audit certificates, snapshot
+diff gates, pure MoonBit SVG and offline HTML5 report visualizers, Node.js CLI
+tooling, test suites, and verification scripts in this repository are
+clean-room works authored for this project with zero third-party runtime
+dependencies beyond the MoonBit standard library (moonbitlang/core).
+
+-------------------------------------------------------------------------------
+Upstream Algorithm & API Attribution
+-------------------------------------------------------------------------------
+
+This project is a clean-room pure MoonBit port inspired by and aligned with the
+mathematical formulations and API conventions of scikit-learn
+(cross_decomposition.PLSRegression and decomposition.FastICA) together with
+the classic chemometrics and blind-source-separation literature:
+
+  Upstream Repository : https://github.com/scikit-learn/scikit-learn
+  Documentation       : https://scikit-learn.org/stable/modules/cross_decomposition.html
+                        https://scikit-learn.org/stable/modules/decomposition.html#ica
+  Upstream License    : BSD 3-Clause License
+
+  Classic Literature Formulations:
+  - S. de Jong (1993), "SIMPLS: an alternative approach to partial least
+    squares regression", Chemometrics and Intelligent Laboratory Systems
+    18(3):251-263.
+  - S. Wold, M. Sjöström, and L. Eriksson (2001), "PLS-regression: a basic
+    tool of chemometrics", Chemometrics and Intelligent Laboratory Systems
+    58(2):109-130.
+  - I.-G. Chong and C.-H. Jun (2005), "Performance of some variable selection
+    methods when multicollinearity is present", Chemometrics and Intelligent
+    Laboratory Systems 78(1-2):103-112 (VIP score definition).
+  - A. Hyvärinen and E. Oja (2000), "Independent Component Analysis: Algorithms
+    and Applications", Neural Networks 13(4-5):411-430.
+  - J. E. Jackson and G. S. Mudholkar (1979), "Control Procedures for Residuals
+    Associated With Principal Component Analysis", Technometrics 21(3):341-349.
+  - J. A. Westerhuis, S. P. Gurden, and A. K. Smilde (2000), "Generalized
+    contribution plots in multivariate statistical process monitoring",
+    Chemometrics and Intelligent Laboratory Systems 51(1):95-114.
+
+In compliance with the upstream BSD 3-Clause License of scikit-learn, the
+original copyright and license notice is reproduced verbatim below:
+
+  BSD 3-Clause License
+
+  Copyright (c) 2007-2024 The scikit-learn developers.
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright notice, this
+    list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+  * Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
