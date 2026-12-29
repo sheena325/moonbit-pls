@@ -508,11 +508,168 @@ pub fn binary_adulteration_plsda_dataset() -> LabeledDatasetTable {
 }
 
 ///|
+/// Built-in Tier-1 synthetic **Multi-Block Biometrics (`CCA` / `PLSSVD` / `PLSCanonical`)**
+/// dataset (`n = 48` subjects, `p = 5` physiological predictors, `m = 4` metabolic/output responses)
+/// driven by two shared latent canonical factors for verifying exact canonical correlations and Wilks' Lambda.
+pub fn multiblock_biometrics_cca_dataset() -> DatasetTable {
+  let n = 48
+  let p = 5
+  let m = 4
+  let rng = SplitMix64::new(2026123001UL)
+  let x_names = ["hr_rest", "vo2_max", "lactate_thr", "skin_temp", "resp_rate"]
+  let y_names = ["glucose_idx", "atp_flux", "recovery_score", "output_power"]
+  let x_data = Array::make(n * p, 0.0)
+  let y_data = Array::make(n * m, 0.0)
+  let sample_ids : Array[String] = []
+
+  for i in 0..<n {
+    sample_ids.push("SUBJ_" + (i + 1).to_string())
+    let f1 = rng.next_gaussian()
+    let f2 = rng.next_gaussian()
+    let x_base = i * p
+    x_data[x_base + 0] = 68.0 - 5.2 * f1 + 1.8 * f2 + 0.9 * rng.next_gaussian()
+    x_data[x_base + 1] = 44.0 + 6.4 * f1 + 0.7 * f2 + 1.1 * rng.next_gaussian()
+    x_data[x_base + 2] = 3.2 +
+      0.85 * f1 -
+      0.55 * f2 +
+      0.18 * rng.next_gaussian()
+    x_data[x_base + 3] = 36.4 +
+      0.12 * f1 +
+      0.65 * f2 +
+      0.15 * rng.next_gaussian()
+    x_data[x_base + 4] = 15.0 - 1.1 * f1 + 2.1 * f2 + 0.55 * rng.next_gaussian()
+
+    let y_base = i * m
+    y_data[y_base + 0] = 5.1 +
+      0.72 * f1 +
+      0.45 * f2 +
+      0.16 * rng.next_gaussian()
+    y_data[y_base + 1] = 120.0 +
+      18.0 * f1 -
+      6.5 * f2 +
+      3.2 * rng.next_gaussian()
+    y_data[y_base + 2] = 75.0 + 8.5 * f1 - 7.8 * f2 + 2.4 * rng.next_gaussian()
+    y_data[y_base + 3] = 260.0 +
+      32.0 * f1 +
+      14.0 * f2 +
+      5.8 * rng.next_gaussian()
+  }
+  {
+    x: { rows: n, cols: p, data: x_data, },
+    y: Some({ rows: n, cols: m, data: y_data, }),
+    x_names,
+    y_names,
+    sample_ids,
+    x_unit: "ABS",
+    y_unit: "G_L",
+    x_unit_scale: 1.0,
+    y_unit_scale: 1.0,
+  }
+}
+
+///|
+/// Built-in Tier-1 synthetic **Metabolomics Orthogonal Drift (`OPLS` + S-Plot)** dataset
+/// (`n = 36` samples, `p = 20` spectral/metabolite features, `m = 1` biomarker target)
+/// containing a clear predictive biomarker signal alongside two strong orthogonal
+/// batch/scattering interference modes orthogonal to `y`.
+pub fn metabolomics_opls_drift_dataset() -> DatasetTable {
+  let n = 36
+  let p = 20
+  let rng = SplitMix64::new(2026123002UL)
+  let x_names = Array::makei(p, fn(j) { "metab_" + (j + 1).to_string() })
+  let y_names = ["biomarker_conc"]
+  let x_data = Array::make(n * p, 0.0)
+  let y_data = Array::make(n, 0.0)
+  let sample_ids : Array[String] = []
+
+  // Build deterministic zero-mean predictive score z_p and two orthogonal drift scores z_o1, z_o2
+  let zp = Array::makei(n, fn(_) { rng.next_gaussian() })
+  let zo1 = Array::makei(n, fn(_) { rng.next_gaussian() })
+  let zo2 = Array::makei(n, fn(_) { rng.next_gaussian() })
+  // Center and Gram-Schmidt orthogonalize zo1, zo2 against zp
+  let mut mp = 0.0
+  let mut mo1 = 0.0
+  let mut mo2 = 0.0
+  for i in 0..<n {
+    mp = mp + zp[i]
+    mo1 = mo1 + zo1[i]
+    mo2 = mo2 + zo2[i]
+  }
+  mp = mp / n.to_double()
+  mo1 = mo1 / n.to_double()
+  mo2 = mo2 / n.to_double()
+  for i in 0..<n {
+    zp[i] = zp[i] - mp
+    zo1[i] = zo1[i] - mo1
+    zo2[i] = zo2[i] - mo2
+  }
+  let mut zp_ss = 0.0
+  let mut dot_1p = 0.0
+  for i in 0..<n {
+    zp_ss = zp_ss + zp[i] * zp[i]
+    dot_1p = dot_1p + zo1[i] * zp[i]
+  }
+  let p1 = if zp_ss > 1.0e-30 { dot_1p / zp_ss } else { 0.0 }
+  for i in 0..<n {
+    zo1[i] = zo1[i] - p1 * zp[i]
+  }
+  let mut zo1_ss = 0.0
+  let mut dot_2p = 0.0
+  let mut dot_21 = 0.0
+  for i in 0..<n {
+    zo1_ss = zo1_ss + zo1[i] * zo1[i]
+    dot_2p = dot_2p + zo2[i] * zp[i]
+    dot_21 = dot_21 + zo2[i] * zo1[i]
+  }
+  let p2a = if zp_ss > 1.0e-30 { dot_2p / zp_ss } else { 0.0 }
+  let p2b = if zo1_ss > 1.0e-30 { dot_21 / zo1_ss } else { 0.0 }
+  for i in 0..<n {
+    zo2[i] = zo2[i] - p2a * zp[i] - p2b * zo1[i]
+  }
+
+  // Predictive biomarker loadings concentrate on metab_3, metab_4, metab_12, metab_13;
+  // strong orthogonal scattering/batch drift affects all channels
+  for i in 0..<n {
+    sample_ids.push("MET_" + (i + 1).to_string())
+    y_data[i] = 12.5 + 3.4 * zp[i] + 0.14 * rng.next_gaussian()
+    let base = i * p
+    for j in 0..<p {
+      let jf = j.to_double()
+      let w_pred_j = if j == 2 || j == 3 {
+        2.35
+      } else if j == 11 || j == 12 {
+        -2.25
+      } else {
+        0.04
+      }
+      let w_o1_j = 1.15 + 0.08 * jf
+      let w_o2_j = if j % 2 == 0 { 0.85 } else { -0.75 }
+      x_data[base + j] = 2.0 +
+        w_pred_j * zp[i] +
+        w_o1_j * zo1[i] +
+        w_o2_j * zo2[i] +
+        0.08 * rng.next_gaussian()
+    }
+  }
+  {
+    x: { rows: n, cols: p, data: x_data, },
+    y: Some({ rows: n, cols: 1, data: y_data, }),
+    x_names,
+    y_names,
+    sample_ids,
+    x_unit: "ABS",
+    y_unit: "G_L",
+    x_unit_scale: 1.0,
+    y_unit_scale: 1.0,
+  }
+}
+
+///|
 /// List names of all built-in benchmark datasets addressable via CLI `--dataset`.
 pub fn available_datasets() -> Array[String] {
   [
     "nir_wide", "nir_3y", "pls1_calib", "cocktail_ica", "reactor_train", "reactor_monitor",
-    "spectral_cultivars", "binary_adulteration",
+    "spectral_cultivars", "binary_adulteration", "multiblock_cca", "metabolomics_opls",
   ]
 }
 
@@ -526,12 +683,14 @@ pub fn dataset_by_name(name : String) -> Result[DatasetTable, PlsError] {
     "cocktail_ica" | "cocktail_party" => Ok(cocktail_party_ica_dataset().mixed)
     "reactor_train" => Ok(reactor_msp_dataset().train)
     "reactor_monitor" => Ok(reactor_msp_dataset().monitor)
+    "multiblock_cca" | "cca" => Ok(multiblock_biometrics_cca_dataset())
+    "metabolomics_opls" | "opls" => Ok(metabolomics_opls_drift_dataset())
     _ =>
       Err(
         InvalidParameters(
           "Unknown dataset '" +
           name +
-          "'; available: nir_wide, nir_3y, pls1_calib, cocktail_ica, reactor_train, reactor_monitor",
+          "'; available: nir_wide, nir_3y, pls1_calib, cocktail_ica, reactor_train, reactor_monitor, multiblock_cca, metabolomics_opls",
         ),
       )
   }

@@ -586,9 +586,9 @@ test "pls-da parser: fail-closed unknown directive and empty class label with 1-
 }
 
 ///|
-test "datasets: extended 8-dataset catalog including 3-response NIR and PLS-DA benchmarks" {
+test "datasets: extended 10-dataset catalog including CCA, OPLS, 3-response NIR and PLS-DA benchmarks" {
   let names = @pls.available_datasets()
-  assert_eq(names.length(), 8)
+  assert_eq(names.length(), 10)
   let ma3 = @pls.dataset_by_name("nir_3y").unwrap()
   assert_eq(ma3.y.unwrap().cols, 3)
   let cult = @pls.labeled_dataset_by_name("spectral_cultivars").unwrap()

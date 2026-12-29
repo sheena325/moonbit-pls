@@ -160,10 +160,11 @@ test "viz: offline HTML5 chemometrics report embeds all 3 SVGs and escapes title
 ///|
 test "datasets: catalog lookup and fail-closed unknown dataset" {
   let names = @pls.available_datasets()
-  assert_eq(names.length(), 8)
+  assert_eq(names.length(), 10)
   for
     name in [
       "nir_wide", "nir_3y", "pls1_calib", "cocktail_ica", "reactor_train", "reactor_monitor",
+      "multiblock_cca", "metabolomics_opls",
     ] {
     let ds = @pls.dataset_by_name(name).unwrap()
     assert_true(ds.x.rows >= 12)

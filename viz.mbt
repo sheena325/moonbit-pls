@@ -867,3 +867,190 @@ pub fn render_chemometrics_html_report(
   sb.write_string("</div>\n</body>\n</html>\n")
   Ok(sb.to_string())
 }
+
+///|
+/// Render an offline XML-escaped Wiklund et al. (2008) **OPLS S-Plot SVG**
+/// (`s_plot_cov` vs `s_plot_corr` in `[-1, 1]`), highlighting candidate biomarkers
+/// with `|p_corr| >= 0.70` in the upper-right and lower-left wings.
+pub fn render_opls_splot_svg(
+  model : OplsModel,
+  feature_names : Array[String],
+  title~ : String = "OPLS S-Plot: Predictive Covariance p(cov) vs. Correlation p(corr)",
+) -> Result[String, PlsError] {
+  let p = model.n_features
+  if p <= 0 || model.s_plot_cov.length() != p || model.s_plot_corr.length() != p {
+    return Err(
+      InvalidDimension("render_opls_splot_svg invalid OPLS S-Plot vectors"),
+    )
+  }
+  let mut max_abs_cov = 1.0e-6
+  for v in model.s_plot_cov {
+    let av = abs_f64(v)
+    if av > max_abs_cov {
+      max_abs_cov = av
+    }
+  }
+  let cov_lim = max_abs_cov * 1.15
+  let px0 = 86.0
+  let py0 = 82.0
+  let pw = 760.0
+  let ph = 350.0
+  let cx_mid = px0 + pw * 0.5
+  let cy_mid = py0 + ph * 0.5
+
+  let sb = StringBuilder()
+  sb.write_string(
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 920 500\" width=\"920\" height=\"500\" font-family=\"system-ui, -apple-system, sans-serif\">\n",
+  )
+  sb.write_string(
+    "<rect width=\"920\" height=\"500\" fill=\"#0f172a\" rx=\"10\"/>\n",
+  )
+  sb.write_string(
+    "<text x=\"24\" y=\"30\" fill=\"#f8fafc\" font-size=\"16\" font-weight=\"700\">" +
+    escape_xml(title) +
+    "</text>\n",
+  )
+  sb.write_string(
+    "<text x=\"24\" y=\"50\" fill=\"#94a3b8\" font-size=\"12\">OPLS (1 + " +
+    model.n_ortho.to_string() +
+    " ortho) | R^2_X(pred)=" +
+    format_fixed(model.r2_x_predictive, 4) +
+    " | R^2_X(ortho)=" +
+    format_fixed(model.r2_x_orthogonal, 4) +
+    " | R^2_Y=" +
+    format_fixed(model.r2_y, 4) +
+    " | RMSEC=" +
+    format_fixed(model.rmsec, 4) +
+    "</text>\n",
+  )
+  sb.write_string(
+    "<rect x=\"" +
+    format_fixed(px0, 1) +
+    "\" y=\"" +
+    format_fixed(py0, 1) +
+    "\" width=\"" +
+    format_fixed(pw, 1) +
+    "\" height=\"" +
+    format_fixed(ph, 1) +
+    "\" fill=\"#1e293b\" stroke=\"#334155\" rx=\"6\"/>\n",
+  )
+  // Zero axes
+  sb.write_string(
+    "<line x1=\"" +
+    format_fixed(cx_mid, 1) +
+    "\" y1=\"" +
+    format_fixed(py0, 1) +
+    "\" x2=\"" +
+    format_fixed(cx_mid, 1) +
+    "\" y2=\"" +
+    format_fixed(py0 + ph, 1) +
+    "\" stroke=\"#475569\" stroke-dasharray=\"4,4\"/>\n",
+  )
+  sb.write_string(
+    "<line x1=\"" +
+    format_fixed(px0, 1) +
+    "\" y1=\"" +
+    format_fixed(cy_mid, 1) +
+    "\" x2=\"" +
+    format_fixed(px0 + pw, 1) +
+    "\" y2=\"" +
+    format_fixed(cy_mid, 1) +
+    "\" stroke=\"#475569\" stroke-dasharray=\"4,4\"/>\n",
+  )
+  // Threshold lines at p_corr = +/- 0.70
+  let y_hi = py0 + (1.0 - 0.70) * 0.5 * ph
+  let y_lo = py0 + (1.0 + 0.70) * 0.5 * ph
+  sb.write_string(
+    "<line x1=\"" +
+    format_fixed(px0, 1) +
+    "\" y1=\"" +
+    format_fixed(y_hi, 1) +
+    "\" x2=\"" +
+    format_fixed(px0 + pw, 1) +
+    "\" y2=\"" +
+    format_fixed(y_hi, 1) +
+    "\" stroke=\"#f59e0b\" stroke-dasharray=\"3,3\" stroke-opacity=\"0.6\"/>\n",
+  )
+  sb.write_string(
+    "<line x1=\"" +
+    format_fixed(px0, 1) +
+    "\" y1=\"" +
+    format_fixed(y_lo, 1) +
+    "\" x2=\"" +
+    format_fixed(px0 + pw, 1) +
+    "\" y2=\"" +
+    format_fixed(y_lo, 1) +
+    "\" stroke=\"#f59e0b\" stroke-dasharray=\"3,3\" stroke-opacity=\"0.6\"/>\n",
+  )
+
+  for j in 0..<p {
+    let cov = model.s_plot_cov[j]
+    let corr = clamp_f64(model.s_plot_corr[j], -1.0, 1.0)
+    let sx = px0 + (cov + cov_lim) / (2.0 * cov_lim) * pw
+    let sy = py0 + (1.0 - corr) * 0.5 * ph
+    let is_biomarker = abs_f64(corr) >= 0.70
+    let fill = if is_biomarker {
+      if corr > 0.0 {
+        "#34d399"
+      } else {
+        "#f43f5e"
+      }
+    } else {
+      "#64748b"
+    }
+    let rad = if is_biomarker { "5.5" } else { "3.5" }
+    sb.write_string(
+      "<circle cx=\"" +
+      format_fixed(sx, 2) +
+      "\" cy=\"" +
+      format_fixed(sy, 2) +
+      "\" r=\"" +
+      rad +
+      "\" fill=\"" +
+      fill +
+      "\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n",
+    )
+    if is_biomarker {
+      let fname = if j < feature_names.length() {
+        feature_names[j]
+      } else {
+        "x_" + (j + 1).to_string()
+      }
+      sb.write_string(
+        "<text x=\"" +
+        format_fixed(sx + 8.0, 1) +
+        "\" y=\"" +
+        format_fixed(sy + 3.0, 1) +
+        "\" fill=\"#e2e8f0\" font-size=\"10\">" +
+        escape_xml(fname) +
+        "</text>\n",
+      )
+    }
+  }
+  sb.write_string(
+    "<text x=\"" +
+    format_fixed(cx_mid, 1) +
+    "\" y=\"462\" fill=\"#cbd5e1\" font-size=\"12\" text-anchor=\"middle\">Predictive Covariance p(cov) [-" +
+    format_fixed(cov_lim, 2) +
+    ", +" +
+    format_fixed(cov_lim, 2) +
+    "]</text>\n",
+  )
+  sb.write_string(
+    "<text x=\"76\" y=\"" +
+    format_fixed(py0 + 10.0, 1) +
+    "\" fill=\"#94a3b8\" font-size=\"10\" text-anchor=\"end\">+1.0</text>\n",
+  )
+  sb.write_string(
+    "<text x=\"76\" y=\"" +
+    format_fixed(cy_mid + 4.0, 1) +
+    "\" fill=\"#94a3b8\" font-size=\"10\" text-anchor=\"end\">0.0</text>\n",
+  )
+  sb.write_string(
+    "<text x=\"76\" y=\"" +
+    format_fixed(py0 + ph, 1) +
+    "\" fill=\"#94a3b8\" font-size=\"10\" text-anchor=\"end\">-1.0</text>\n",
+  )
+  sb.write_string("</svg>\n")
+  Ok(sb.to_string())
+}
