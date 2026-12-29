@@ -24,6 +24,9 @@ REQUIRED = (
     "preprocess.mbt",
     "pls.mbt",
     "pls_da.mbt",
+    "cross_decomp.mbt",
+    "opls.mbt",
+    "pls_diag.mbt",
     "fastica.mbt",
     "pca_msp.mbt",
     "parser.mbt",
@@ -47,6 +50,8 @@ REQUIRED = (
     "examples/cocktail_party_mixed.csv",
     "examples/reactor_train.csv",
     "examples/reactor_monitor.csv",
+    "examples/multiblock_biometrics_cca.csv",
+    "examples/metabolomics_opls_drift.csv",
 )
 
 FORBIDDEN_DIRECTORIES = {

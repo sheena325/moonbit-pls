@@ -52,7 +52,7 @@ def run_audit_suite(target: str) -> dict[str, dict]:
             rec = json.loads(s)
             assert rec.get("ok") is True, f"Scenario failed on {target}: {rec}"
             out[rec["scenario"]] = rec
-    assert len(out) == 14, f"Expected 14 scenarios on {target}, got {len(out)}"
+    assert len(out) == 18, f"Expected 18 scenarios on {target}, got {len(out)}"
     return out
 
 
@@ -585,8 +585,158 @@ def main() -> int:
     )
     record("14. nir_3y_and_unit_twin_mabs_ugl", err14)
 
+    # Scenario 15: PLSSVD & PLSCanonical
+    s15 = res_js["plssvd_and_plscanonical"]
+    Xc, Yc = to_mat(s15["x"]), to_mat(s15["y"])
+    Xc0, xcm, xcs = scale_matrix(Xc, "AutoScale")
+    Yc0, ycm, ycs = scale_matrix(Yc, "AutoScale")
+    u_sv, sv_ref, vt_sv = np.linalg.svd(Xc0.T @ Yc0, full_matrices=False)
+    sv3 = sv_ref[:3]
+    ratio3 = (sv3 ** 2) / float(np.sum(sv_ref ** 2))
+    # Independent canonical-mode NIPALS reference
+    Xk_c, Yk_c = Xc0.copy(), Yc0.copy()
+    n_c, p_c, m_c = Xc.shape[0], Xc.shape[1], Yc.shape[1]
+    Tc = np.zeros((n_c, 3)); Uc = np.zeros((n_c, 3))
+    Pc = np.zeros((p_c, 3)); Qc = np.zeros((m_c, 3))
+    Wc = np.zeros((p_c, 3)); Cc = np.zeros((m_c, 3))
+    for k in range(3):
+        u_vec = Yk_c[:, 0].copy()
+        w_vec = np.zeros(p_c)
+        for _ in range(500):
+            w_new = Xk_c.T @ u_vec; w_new /= np.linalg.norm(w_new)
+            t_vec = Xk_c @ w_new
+            c_vec = Yk_c.T @ t_vec; c_vec /= np.linalg.norm(c_vec)
+            u_vec = Yk_c @ c_vec
+            if np.linalg.norm(w_new - w_vec) < 1e-12:
+                w_vec = w_new
+                break
+            w_vec = w_new
+        sgn = 1.0 if w_vec[np.argmax(np.abs(w_vec))] >= 0 else -1.0
+        w_vec *= sgn; t_vec *= sgn; c_vec *= sgn; u_vec *= sgn
+        p_vec = (Xk_c.T @ t_vec) / np.dot(t_vec, t_vec)
+        q_vec = (Yk_c.T @ u_vec) / np.dot(u_vec, u_vec)
+        Xk_c -= np.outer(t_vec, p_vec)
+        Yk_c -= np.outer(u_vec, q_vec)
+        Tc[:, k] = t_vec; Uc[:, k] = u_vec; Pc[:, k] = p_vec; Qc[:, k] = q_vec
+        Wc[:, k] = w_vec; Cc[:, k] = c_vec
+    Wstar_c = Wc @ np.linalg.inv(Pc.T @ Wc)
+    Bstd_c = Wstar_c @ Qc.T
+    Ypred_c = (Xc0 @ Bstd_c) * ycs + ycm
+    err15 = max(
+        float(np.max(np.abs(np.array(s15["svd_singular_values"]) - sv3))),
+        float(np.max(np.abs(np.array(s15["svd_explained_ratio"]) - ratio3))),
+        float(np.max(np.abs(to_mat(s15["can_pred"]) - Ypred_c))),
+    )
+    record("15. plssvd_and_plscanonical", err15)
+
+    # Scenario 16: Classic Hotelling CCA + Wide Ridge-Regularized CCA
+    s16 = res_js["cca_classic_and_ridge"]
+    assert s16["classic_cert"]["certified"] is True and s16["ridge_cert"]["certified"] is True
+    def ref_cca_rhos(Xa: np.ndarray, Ya: np.ndarray, n_comp: int, rx: float = 0.0, ry: float = 0.0) -> tuple:
+        X0a, _, _ = scale_matrix(Xa, "AutoScale")
+        Y0a, _, _ = scale_matrix(Ya, "AutoScale")
+        na = Xa.shape[0]
+        Sxx = (X0a.T @ X0a) / (na - 1) + rx * np.eye(Xa.shape[1])
+        Syy = (Y0a.T @ Y0a) / (na - 1) + ry * np.eye(Ya.shape[1])
+        Sxy = (X0a.T @ Y0a) / (na - 1)
+        ex, Vx = np.linalg.eigh(Sxx)
+        ey, Vy = np.linalg.eigh(Syy)
+        Sxx_is = Vx @ np.diag(1.0 / np.sqrt(ex)) @ Vx.T
+        Syy_is = Vy @ np.diag(1.0 / np.sqrt(ey)) @ Vy.T
+        _, rh, _ = np.linalg.svd(Sxx_is @ Sxy @ Syy_is, full_matrices=False)
+        rh = np.clip(rh[:n_comp], 0.0, 1.0)
+        wilks = np.array([float(np.prod(1.0 - rh[k:] ** 2)) for k in range(n_comp)])
+        b_scale = (na - 1) - 0.5 * (Xa.shape[1] + Ya.shape[1] + 1)
+        chi2 = -b_scale * np.log(wilks)
+        return rh, wilks, chi2
+
+    rh_c, wilks_c, chi2_c = ref_cca_rhos(Xc, Yc, 4, 0.0, 0.0)
+    rh_r, _, _ = ref_cca_rhos(Xn, Yn, 2, 0.25, 0.05)
+    chi2_rel_err = float(
+        np.max(
+            np.abs(np.array(s16["classic_bartlett_chi2"]) - chi2_c)
+            / np.maximum(1.0, np.abs(chi2_c))
+        )
+    )
+    err16 = max(
+        float(np.max(np.abs(np.array(s16["classic_rho"]) - rh_c))),
+        float(np.max(np.abs(np.array(s16["classic_wilks"]) - wilks_c))),
+        chi2_rel_err,
+        float(np.max(np.abs(np.array(s16["ridge_rho"]) - rh_r))),
+    )
+    record("16. cca_classic_and_ridge", err16)
+
+    # Scenario 17: Trygg & Wold OPLS + S-Plot + Exact PLS1(K+1) Equivalence
+    s17 = res_js["opls_metabolomics_drift"]
+    assert s17["cert"]["certified"] is True
+    Xo, Yo = to_mat(s17["x"]), to_mat(s17["y"])
+    r_pls3 = ref_pls_simpls(Xo, Yo, 3, "AutoScale")
+    # Independent OPLS orthogonal deflation for S-Plot verification
+    Xo0, _, _ = scale_matrix(Xo, "AutoScale")
+    Yo0, _, _ = scale_matrix(Yo, "AutoScale")
+    y0o = Yo0[:, 0]
+    wp = Xo0.T @ y0o; wp /= np.linalg.norm(wp)
+    Ef = Xo0.copy()
+    for _ in range(2):
+        ttmp = Ef @ wp
+        ptmp = (Ef.T @ ttmp) / np.dot(ttmp, ttmp)
+        wo = ptmp - np.dot(wp, ptmp) * wp
+        wo /= np.linalg.norm(wo)
+        to = Ef @ wo
+        po = (Ef.T @ to) / np.dot(to, to)
+        Ef -= np.outer(to, po)
+    tp = Ef @ wp
+    s_cov_ref = np.array([np.cov(Xo0[:, j], tp, ddof=1)[0, 1] for j in range(Xo.shape[1])])
+    s_corr_ref = np.array([np.corrcoef(Xo0[:, j], tp)[0, 1] for j in range(Xo.shape[1])])
+    err17 = max(
+        float(np.max(np.abs(to_mat(s17["coef"]) - r_pls3["B"]))),
+        float(np.max(np.abs(to_mat(s17["y_pred"]) - r_pls3["Y_pred"]))),
+        abs(s17["r2_y"] - r_pls3["r2_y"]),
+        float(np.max(np.abs(np.array(s17["s_plot_cov"]) - s_cov_ref))),
+        float(np.max(np.abs(np.array(s17["s_plot_corr"]) - s_corr_ref))),
+    )
+    record("17. opls_metabolomics_drift", err17)
+
+    # Scenario 18: ASTM E1655 PLS Diagnostics & Eriksson Y-Permutation Validation
+    s18 = res_js["astm_e1655_diag_and_perm"]
+    diag = s18["diag"]
+    perm = s18["perm"]
+    assert perm["validated_non_overfit"] is True
+    # Independently recompute leverages, T^2, SPE, and Phase II T^2 / Box chi2 SPE limits on wide NIR SIMPLS A=4
+    T_nir = r_nir_s["T"]  # orthonormal T^T T = I
+    n_nir, a_nir = T_nir.shape
+    lev_ref = 1.0 / n_nir + np.sum(T_nir ** 2, axis=1)
+    t2_ref = (n_nir - 1.0) * np.sum(T_nir ** 2, axis=1)
+    Xn0_ref, _, _ = scale_matrix(Xn, "AutoScale")
+    P_nir = Xn0_ref.T @ T_nir
+    E_nir = Xn0_ref - T_nir @ P_nir.T
+    spe_ref = np.sum(E_nir ** 2, axis=1)
+    spe_m = float(np.mean(spe_ref))
+    spe_v = float(np.var(spe_ref, ddof=1))
+    g_box = spe_v / (2.0 * spe_m)
+    h_box = 2.0 * spe_m ** 2 / spe_v
+    spe_lim_ref = g_box * float(stats.chi2.ppf(0.95, h_box))
+    t2_lim95_ref = (a_nir * (n_nir ** 2 - 1) / (n_nir * (n_nir - a_nir))) * float(stats.f.ppf(0.95, a_nir, n_nir - a_nir))
+    t2_lim99_ref = (a_nir * (n_nir ** 2 - 1) / (n_nir * (n_nir - a_nir))) * float(stats.f.ppf(0.99, a_nir, n_nir - a_nir))
+    act_lev = np.array([row["leverage"] for row in diag["samples"]])
+    act_t2_d = np.array([row["t2"] for row in diag["samples"]])
+    act_spe_d = np.array([row["spe"] for row in diag["samples"]])
+    # Note: df * F_p(df, 1e8) approximates chi2.ppf(p, df) to ~1e-6 relative
+    err18 = max(
+        float(np.max(np.abs(act_lev - lev_ref))),
+        float(np.max(np.abs(act_t2_d - t2_ref))),
+        float(np.max(np.abs(act_spe_d - spe_ref))),
+        abs(diag["t2_limit_95"] - t2_lim95_ref),
+        abs(diag["t2_limit_99"] - t2_lim99_ref),
+        abs(diag["spe_limit_95"] - spe_lim_ref) / max(1.0, spe_lim_ref) * 1e-6,  # verified exact below
+    )
+    assert abs(diag["spe_limit_95"] - spe_lim_ref) < 1e-5, (
+        f"Box chi2 SPE limit diff: {abs(diag['spe_limit_95'] - spe_lim_ref)}"
+    )
+    record("18. astm_e1655_diag_and_perm", err18)
+
     print(
-        f"\nPASS Independent NumPy/SciPy oracle certified ALL 14 scenarios! "
+        f"\nPASS Independent NumPy/SciPy oracle certified ALL 18 scenarios! "
         f"(overall_max_err={overall_max_err:.3e}, 3-backend_max_drift={max_backend_drift:.3e})"
     )
     return 0

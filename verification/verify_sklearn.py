@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
-from sklearn.cross_decomposition import PLSRegression
+from sklearn.cross_decomposition import CCA, PLSCanonical, PLSRegression, PLSSVD
 from sklearn.decomposition import FastICA
 from sklearn.metrics import confusion_matrix, f1_score, roc_auc_score
 
@@ -40,7 +40,7 @@ def load_suite_js() -> dict[str, dict]:
         if s.startswith("{"):
             rec = json.loads(s)
             out[rec["scenario"]] = rec
-    assert len(out) == 14, f"Expected 14 audit_suite scenarios, got {len(out)}"
+    assert len(out) == 18, f"Expected 18 audit_suite scenarios, got {len(out)}"
     return out
 
 
@@ -164,7 +164,47 @@ def main() -> int:
             max_err = max(max_err, e_auc)
     print("  [PASS] PLS-DA confusion matrix, macro-F1 & ROC-AUC vs sklearn.metrics")
 
-    print(f"\nPASS Cross-verified directly against upstream scikit-learn (max_err={max_err:.3e})")
+    # 7. PLSSVD cross-covariance scores vs sklearn.cross_decomposition.PLSSVD
+    s15 = suite["plssvd_and_plscanonical"]
+    Xc, Yc = to_mat(s15["x"]), to_mat(s15["y"])
+    sk_svd = PLSSVD(n_components=3, scale=True).fit(Xc, Yc)
+    tx_sk, ty_sk = sk_svd.transform(Xc, Yc)
+    e_svd_x = match_rows_max_err(to_mat(s15["svd_x_scores"]).T, tx_sk.T)
+    e_svd_y = match_rows_max_err(to_mat(s15["svd_y_scores"]).T, ty_sk.T)
+    e15_svd = max(e_svd_x, e_svd_y)
+    assert e15_svd < 1e-12, f"PLSSVD score diff vs sklearn: {e15_svd}"
+    max_err = max(max_err, e15_svd)
+    print(f"  [PASS] PLSSVD cross-decomposition vs sklearn.PLSSVD:     max_score_err = {e15_svd:.3e}")
+
+    # 8. PLSCanonical symmetric NIPALS vs sklearn.cross_decomposition.PLSCanonical
+    sk_can = PLSCanonical(n_components=3, scale=True, algorithm="nipals", max_iter=500, tol=1e-24).fit(Xc, Yc)
+    can_pred_sk = np.asarray(sk_can.predict(Xc), dtype=np.float64).reshape(Yc.shape)
+    e15_can = float(np.max(np.abs(to_mat(s15["can_pred"]) - can_pred_sk)))
+    assert e15_can < 1e-12, f"PLSCanonical prediction diff vs sklearn: {e15_can}"
+    max_err = max(max_err, e15_can)
+    print(f"  [PASS] PLSCanonical symmetric vs sklearn.PLSCanonical:   max_pred_err  = {e15_can:.3e}")
+
+    # 9. Classic Hotelling CCA canonical correlations vs sklearn.cross_decomposition.CCA
+    s16 = suite["cca_classic_and_ridge"]
+    sk_cca = CCA(n_components=4, scale=True, max_iter=2000, tol=1e-24).fit(Xc, Yc)
+    u_sk, v_sk = sk_cca.transform(Xc, Yc)
+    sk_rhos = np.sort([abs(float(np.corrcoef(u_sk[:, k], v_sk[:, k])[0, 1])) for k in range(4)])[::-1]
+    e16_cca = float(np.max(np.abs(np.array(s16["classic_rho"]) - sk_rhos)))
+    assert e16_cca < 1e-10, f"CCA canonical correlations diff vs sklearn: {e16_cca}"
+    max_err = max(max_err, e16_cca)
+    print(f"  [PASS] Classic Hotelling CCA vs sklearn.CCA:             max_rho_err   = {e16_cca:.3e}")
+
+    # 10. Trygg & Wold OPLS(1 + 2 ortho) == sklearn.PLSRegression(n_components=3) equivalence
+    s17 = suite["opls_metabolomics_drift"]
+    Xo, Yo = to_mat(s17["x"]), to_mat(s17["y"])
+    sk_op = PLSRegression(n_components=3, scale=True, max_iter=500, tol=1e-24).fit(Xo, Yo)
+    y_pred_sk_op = np.asarray(sk_op.predict(Xo), dtype=np.float64).reshape(Yo.shape)
+    e17_op = float(np.max(np.abs(to_mat(s17["y_pred"]) - y_pred_sk_op)))
+    assert e17_op < 1e-12, f"OPLS(1+2) vs sklearn PLSRegression(3) diff: {e17_op}"
+    max_err = max(max_err, e17_op)
+    print(f"  [PASS] OPLS(1+2 ortho) vs sklearn.PLSRegression(3):      max_pred_err  = {e17_op:.3e}")
+
+    print(f"\nPASS Cross-verified ALL 10 checks directly against upstream scikit-learn (max_err={max_err:.3e})")
     return 0
 
 

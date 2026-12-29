@@ -642,4 +642,179 @@ fn main {
         @pls.InvalidDimension("Missing Y in multi-analyte 3Y dataset"),
       )
   }
+
+  // Scenario 15: PLSSVD & PLSCanonical on Multi-Block Biometrics
+  let cca_ds = @pls.multiblock_biometrics_cca_dataset()
+  match cca_ds.y {
+    Some(y_cca) => {
+      match
+        (
+          @pls.fit_pls_svd(cca_ds.x, y_cca, 3, scaling=AutoScale),
+          @pls.fit_pls_canonical(cca_ds.x, y_cca, 3, scaling=AutoScale),
+        ) {
+        (Ok(svd_m), Ok(can_m)) =>
+          match can_m.predict(cca_ds.x) {
+            Ok(can_pred) => {
+              let obj : Json = {
+                "scenario": ToJson::to_json("plssvd_and_plscanonical"),
+                "ok": ToJson::to_json(true),
+                "x": ToJson::to_json(cca_ds.x),
+                "y": ToJson::to_json(y_cca),
+                "svd_singular_values": ToJson::to_json(svd_m.singular_values),
+                "svd_explained_ratio": ToJson::to_json(
+                  svd_m.explained_covariance_ratio,
+                ),
+                "svd_x_scores": ToJson::to_json(svd_m.x_scores),
+                "svd_y_scores": ToJson::to_json(svd_m.y_scores),
+                "can_x_scores": ToJson::to_json(can_m.x_scores),
+                "can_y_scores": ToJson::to_json(can_m.y_scores),
+                "can_pred": ToJson::to_json(can_pred),
+                "can_coef": ToJson::to_json(can_m.coef),
+              }
+              emit_json(obj)
+            }
+            Err(e) => emit_err("plssvd_and_plscanonical", e)
+          }
+        (Err(e), _) | (_, Err(e)) => emit_err("plssvd_and_plscanonical", e)
+      }
+
+      // Scenario 16: Classic Hotelling CCA + Wide Ridge-Regularized CCA
+      match nir.y {
+        Some(yn) =>
+          match
+            (
+              @pls.fit_cca(cca_ds.x, y_cca, 4, scaling=AutoScale),
+              @pls.fit_cca(
+                nir.x,
+                yn,
+                2,
+                scaling=AutoScale,
+                reg_x=0.25,
+                reg_y=0.05,
+              ),
+            ) {
+            (Ok(cca_c), Ok(cca_r)) =>
+              match
+                (
+                  @pls.audit_cca(cca_ds.x, y_cca, cca_c),
+                  @pls.audit_cca(nir.x, yn, cca_r),
+                  cca_c.predict(cca_ds.x),
+                ) {
+                (Ok(cert_c), Ok(cert_r), Ok(cca_pred)) => {
+                  let obj : Json = {
+                    "scenario": ToJson::to_json("cca_classic_and_ridge"),
+                    "ok": ToJson::to_json(true),
+                    "classic_rho": ToJson::to_json(cca_c.canonical_correlations),
+                    "classic_wilks": ToJson::to_json(cca_c.wilks_lambda),
+                    "classic_bartlett_chi2": ToJson::to_json(
+                      cca_c.bartlett_chi2,
+                    ),
+                    "classic_x_scores": ToJson::to_json(cca_c.x_scores),
+                    "classic_y_scores": ToJson::to_json(cca_c.y_scores),
+                    "classic_pred": ToJson::to_json(cca_pred),
+                    "classic_cert": ToJson::to_json(cert_c),
+                    "ridge_rho": ToJson::to_json(cca_r.canonical_correlations),
+                    "ridge_cert": ToJson::to_json(cert_r),
+                  }
+                  emit_json(obj)
+                }
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) =>
+                  emit_err("cca_classic_and_ridge", e)
+              }
+            (Err(e), _) | (_, Err(e)) => emit_err("cca_classic_and_ridge", e)
+          }
+        None =>
+          emit_err(
+            "cca_classic_and_ridge",
+            @pls.InvalidDimension("Missing NIR target Y"),
+          )
+      }
+    }
+    None => {
+      emit_err(
+        "plssvd_and_plscanonical",
+        @pls.InvalidDimension("Missing CCA target Y"),
+      )
+      emit_err(
+        "cca_classic_and_ridge",
+        @pls.InvalidDimension("Missing CCA target Y"),
+      )
+    }
+  }
+
+  // Scenario 17: Trygg & Wold OPLS + S-Plot on Metabolomics Orthogonal Drift
+  let opls_ds = @pls.metabolomics_opls_drift_dataset()
+  match opls_ds.y {
+    Some(y_op) =>
+      match @pls.fit_opls(opls_ds.x, y_op, 2, scaling=AutoScale) {
+        Ok(op) =>
+          match (@pls.audit_opls(opls_ds.x, y_op, op), op.predict(opls_ds.x)) {
+            (Ok(cert_op), Ok(op_pred)) => {
+              let obj : Json = {
+                "scenario": ToJson::to_json("opls_metabolomics_drift"),
+                "ok": ToJson::to_json(true),
+                "x": ToJson::to_json(opls_ds.x),
+                "y": ToJson::to_json(y_op),
+                "coef": ToJson::to_json(op.coef),
+                "intercept": ToJson::to_json(op.intercept),
+                "y_pred": ToJson::to_json(op_pred),
+                "r2_x_predictive": ToJson::to_json(op.r2_x_predictive),
+                "r2_x_orthogonal": ToJson::to_json(op.r2_x_orthogonal),
+                "r2_y": ToJson::to_json(op.r2_y),
+                "rmsec": ToJson::to_json(op.rmsec),
+                "s_plot_cov": ToJson::to_json(op.s_plot_cov),
+                "s_plot_corr": ToJson::to_json(op.s_plot_corr),
+                "cert": ToJson::to_json(cert_op),
+              }
+              emit_json(obj)
+            }
+            (Err(e), _) | (_, Err(e)) => emit_err("opls_metabolomics_drift", e)
+          }
+        Err(e) => emit_err("opls_metabolomics_drift", e)
+      }
+    None =>
+      emit_err(
+        "opls_metabolomics_drift",
+        @pls.InvalidDimension("Missing OPLS target Y"),
+      )
+  }
+
+  // Scenario 18: ASTM E1655 PLS Diagnostics & Eriksson Y-Scrambling Permutation Test
+  match nir.y {
+    Some(yn) =>
+      match @pls.fit_pls_simpls(nir.x, yn, 4, scaling=AutoScale) {
+        Ok(m_nir) =>
+          match
+            (
+              @pls.diagnose_pls_samples(m_nir, nir.x, nir.x, y_new_opt=Some(yn)),
+              @pls.permutation_test_pls(
+                nir.x,
+                yn,
+                4,
+                n_permutations=25,
+                algorithm=Simpls,
+                scaling=AutoScale,
+                cv_folds=5,
+                seed=2026UL,
+              ),
+            ) {
+            (Ok(diag), Ok(perm)) => {
+              let obj : Json = {
+                "scenario": ToJson::to_json("astm_e1655_diag_and_perm"),
+                "ok": ToJson::to_json(true),
+                "diag": ToJson::to_json(diag),
+                "perm": ToJson::to_json(perm),
+              }
+              emit_json(obj)
+            }
+            (Err(e), _) | (_, Err(e)) => emit_err("astm_e1655_diag_and_perm", e)
+          }
+        Err(e) => emit_err("astm_e1655_diag_and_perm", e)
+      }
+    None =>
+      emit_err(
+        "astm_e1655_diag_and_perm",
+        @pls.InvalidDimension("Missing NIR target Y"),
+      )
+  }
 }

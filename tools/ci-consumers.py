@@ -375,6 +375,105 @@ def main() -> int:
         assert p_bad_col.returncode == 2
         ok("pls-da unknown --label-col fails closed with exit 2")
 
+        # 38. cca classic multi-block biometrics CSV with Wilks Lambda & certified audit
+        p_cca = run_cli([
+            "cca", "-a", "3",
+            str(ROOT / "examples" / "multiblock_biometrics_cca.csv"),
+        ])
+        assert p_cca.returncode == 0
+        j_cca = json.loads(p_cca.stdout.decode("utf-8"))
+        assert j_cca["schema"] == "moonbit.pls.v1" and j_cca["ok"] is True
+        assert j_cca["canonical_correlations"][0] > 0.94
+        assert j_cca["audit"]["certified"] is True
+        ok("cca multi-block biometrics canonical correlations and certified audit")
+
+        # 39. cca wide NIR fails closed without ridge and succeeds with --reg-x/--reg-y
+        p_cca_sing = run_cli([
+            "cca", "-a", "2",
+            str(ROOT / "examples" / "nir_wide_calibration.csv"),
+        ])
+        assert p_cca_sing.returncode == 2
+        p_cca_reg = run_cli([
+            "cca", "-a", "2", "--reg-x", "0.25", "--reg-y", "0.05",
+            str(ROOT / "examples" / "nir_wide_calibration.csv"),
+        ])
+        assert p_cca_reg.returncode == 0
+        j_cca_reg = json.loads(p_cca_reg.stdout.decode("utf-8"))
+        assert j_cca_reg["audit"]["certified"] is True
+        ok("cca wide matrix fails closed unregularized and certifies with ridge --reg-x/--reg-y")
+
+        # 40. opls metabolomics orthogonal drift filtering and certified PLS1 parity
+        p_opls = run_cli([
+            "opls", "--n-ortho", "2",
+            str(ROOT / "examples" / "metabolomics_opls_drift.csv"),
+        ])
+        assert p_opls.returncode == 0
+        j_opls = json.loads(p_opls.stdout.decode("utf-8"))
+        assert j_opls["r2_y"] > 0.98 and j_opls["audit"]["certified"] is True
+        assert j_opls["audit"]["pls1_equiv_coef_diff"] < 1e-11
+        ok("opls metabolomics drift separation with certified PLS1(K+1) equivalence")
+
+        # 41. pls-svd cross-covariance singular values
+        p_svd = run_cli([
+            "pls-svd", "-a", "2", "--dataset", "multiblock_cca",
+        ])
+        assert p_svd.returncode == 0
+        j_svd = json.loads(p_svd.stdout.decode("utf-8"))
+        assert sum(j_svd["explained_covariance_ratio"]) > 0.98
+        ok("pls-svd cross-covariance decomposition via --dataset multiblock_cca")
+
+        # 42. pls-diag ASTM E1655 leverage & SPE diagnostics
+        p_diag = run_cli([
+            "pls-diag", "-a", "4",
+            str(ROOT / "examples" / "nir_wide_calibration.csv"),
+        ])
+        assert p_diag.returncode == 0
+        j_diag = json.loads(p_diag.stdout.decode("utf-8"))
+        sum_h = sum(s["leverage"] for s in j_diag["diagnostics"]["samples"])
+        assert abs(sum_h - 5.0) < 1e-10
+        ok("pls-diag ASTM E1655 hat-matrix leverage identity sum(h_i) == A + 1")
+
+        # 43. perm-test Eriksson Y-scrambling validation exits 0 on real NIR calibration
+        p_perm = run_cli([
+            "perm-test", "-a", "4", "--permutations", "25", "--folds", "5", "--seed", "2026",
+            str(ROOT / "examples" / "nir_wide_calibration.csv"),
+        ])
+        assert p_perm.returncode == 0
+        j_perm = json.loads(p_perm.stdout.decode("utf-8"))
+        assert j_perm["validated_non_overfit"] is True
+        ok("perm-test Eriksson Y-scrambling validation certifies real NIR signal (exit 0)")
+
+        # 44. audit --mode cca and --mode opls exit 0 when certified
+        p_aud_cca = run_cli([
+            "audit", "--mode", "cca", "-a", "3", "--dataset", "multiblock_cca",
+        ])
+        p_aud_opls = run_cli([
+            "audit", "--mode", "opls", "-a", "2", "--dataset", "metabolomics_opls",
+        ])
+        assert p_aud_cca.returncode == 0 and p_aud_opls.returncode == 0
+        ok("audit --mode cca and --mode opls both certify cleanly (exit 0)")
+
+        # 45. render-svg --svg-mode opls generates valid XML-escaped OPLS S-Plot SVG
+        splot_out = tmp / "opls_splot.svg"
+        p_splot = run_cli([
+            "render-svg", "--svg-mode", "opls", "--n-ortho", "2",
+            "--title", "OPLS <Biomarkers>",
+            str(ROOT / "examples" / "metabolomics_opls_drift.csv"),
+            "--out", str(splot_out), "--exclusive",
+        ])
+        assert p_splot.returncode == 0 and splot_out.is_file()
+        splot_txt = splot_out.read_text(encoding="utf-8")
+        assert splot_txt.startswith("<svg ") and "&lt;Biomarkers&gt;" in splot_txt
+        ok("render-svg --svg-mode opls emits XML-escaped S-Plot SVG atomically")
+
+        # 46. opls fails closed on multi-target Y CSV (exit 2)
+        p_opls_bad = run_cli([
+            "opls", "--n-ortho", "2",
+            str(ROOT / "examples" / "nir_wide_calibration.csv"),
+        ])
+        assert p_opls_bad.returncode == 2
+        ok("opls rejects multi-target Y matrix fail-closed with exit 2")
+
     print(f"PASS All {passed} Node.js CLI consumer contract tests passed!")
     return 0
 

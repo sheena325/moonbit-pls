@@ -72,13 +72,17 @@ def main() -> int:
             assert payload["pls_certified"] is True
             assert payload["pca_certified"] is True
             assert payload["ica_certified"] is True
+            assert payload["cca_certified"] is True
+            assert payload["opls_certified"] is True
             assert payload["pca_alarms"] == 6
             assert payload["svg_bytes"] > 2000
+            assert payload["splot_svg_bytes"] > 1500
             assert payload["html_bytes"] > 5000
             results[target] = payload
             print(
                 f"  PASS public_consumer [{target:7s}] | sha256={payload['pls_sha256'][:16]} "
                 f"| q2={payload['cv_best_q2']:.4f} | amari={payload['ica_amari']:.5f} "
+                f"| cca_r1={payload['cca_rho1']:.4f} | opls_r2y={payload['opls_r2_y']:.4f} "
                 f"| svg={payload['svg_bytes']}B | html={payload['html_bytes']}B"
             )
 
@@ -89,13 +93,16 @@ def main() -> int:
                 "pls_certified",
                 "pca_certified",
                 "ica_certified",
+                "cca_certified",
+                "opls_certified",
                 "pls_sha256",
                 "pca_alarms",
+                "diag_n_eval",
             ):
                 assert cur[k] == base[k], (
                     f"Cross-backend mismatch on {k}: js={base[k]} vs {t}={cur[k]}"
                 )
-            for k in ("pls_r2_y", "cv_best_q2", "ica_amari"):
+            for k in ("pls_r2_y", "cv_best_q2", "ica_amari", "cca_rho1", "opls_r2_y", "svd_s1"):
                 assert abs(cur[k] - base[k]) < 1e-11, (
                     f"Cross-backend float mismatch on {k}: js={base[k]} vs {t}={cur[k]}"
                 )

@@ -14,6 +14,11 @@ Usage:
   node tools/pls.cjs pls-simpls  [options] [<input.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs pls-nipals  [options] [<input.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs pls-da      [options] [<train.csv | -> | --stdin | --dataset <name>]
+  node tools/pls.cjs opls        [options] [<input.csv | -> | --stdin | --dataset <name>]
+  node tools/pls.cjs cca         [options] [<input.csv | -> | --stdin | --dataset <name>]
+  node tools/pls.cjs pls-svd     [options] [<input.csv | -> | --stdin | --dataset <name>]
+  node tools/pls.cjs pls-diag    [options] [<train.csv | -> | --stdin | --dataset <name>]
+  node tools/pls.cjs perm-test   [options] [<input.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs cv          [options] [<input.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs fastica     [options] [<input.csv | -> | --stdin | --dataset <name>]
   node tools/pls.cjs pca-msp     [options] [<train.csv | -> | --stdin | --dataset <name>]
@@ -25,12 +30,17 @@ Usage:
 Options:
   --stdin                    Read primary CSV input from stdin (UTF-8 / UTF-16 LE/BE BOM, max 16 MiB)
   --dataset <name>           Built-in benchmark (nir_wide, nir_3y, pls1_calib, cocktail_ica,
-                             reactor_train, reactor_monitor, spectral_cultivars, binary_adulteration)
-  --eval <file>              Optional held-out labeled CSV file for pls-da evaluation
+                             reactor_train, reactor_monitor, spectral_cultivars, binary_adulteration,
+                             multiblock_cca, metabolomics_opls)
+  --eval <file>              Optional held-out CSV file for pls-da / pls-diag evaluation
   --label-col <name>         Override class label column name for pls-da
   --monitor <file>           Monitoring batch CSV file for pca-msp / render-svg --svg-mode pca
   --monitor-dataset <name>   Built-in monitoring dataset (e.g. reactor_monitor)
-  --components, -a <n>       Number of latent components / PCs / ICs (default: 3)
+  --components, -a <n>       Number of latent components / PCs / ICs / canonical pairs (default: 3)
+  --n-ortho <k>              Number of orthogonal components for opls / render-svg --svg-mode opls (default: 2)
+  --reg-x <val>              L2 ridge regularization on S_xx for cca (default: 0.0)
+  --reg-y <val>              L2 ridge regularization on S_yy for cca (default: 0.0)
+  --permutations <n>         Number of Y-scrambling permutations for perm-test (default: 30)
   --max-components <n>       Maximum component count for cv sweep (default: 6)
   --scaling <mode>           autoscale (default), meancenter, or pareto
   --targets <k>              Override trailing Y target column count (default: auto from header/# TARGETS)
@@ -48,10 +58,10 @@ Options:
   --alpha-warn <val>         PCA-MSP warning significance level (default: 0.05 -> 95% UCL)
   --alpha-alarm <val>        PCA-MSP alarm significance level (default: 0.01 -> 99% UCL)
   --phase1                   Use Phase I Hotelling T^2 UCL instead of Phase II for pca-msp monitoring
-  --mode <name>              Audit mode (pls-simpls|pls-nipals|fastica|pca-msp; default: pls-simpls)
+  --mode <name>              Audit mode (pls-simpls|pls-nipals|fastica|pca-msp|cca|opls; default: pls-simpls)
   --min-q2 <val>             Audit gate minimum Q^2 / R^2_Y (exit 3 on breach)
   --max-rmsep <val>          Audit gate maximum RMSEP / RMSEC (exit 3 on breach)
-  --svg-mode <pls|pca|fastica> SVG chart kind for render-svg (default: pls)
+  --svg-mode <pls|pca|fastica|opls> SVG chart kind for render-svg (default: pls)
   --title <text>             Custom chart/report title for render-svg / render-html
   --out <file>               Write primary output to <file>
   --exclusive                Atomic publish via sibling temp file + fsync + hard link; fail if target exists
@@ -261,6 +271,11 @@ function parseArgs(argv) {
     "pls-simpls",
     "pls-nipals",
     "pls-da",
+    "opls",
+    "cca",
+    "pls-svd",
+    "pls-diag",
+    "perm-test",
     "cv",
     "fastica",
     "pca-msp",
@@ -283,6 +298,10 @@ function parseArgs(argv) {
     monitor: null,
     monitorDataset: null,
     components: null,
+    nOrtho: null,
+    regX: 0.0,
+    regY: 0.0,
+    permutations: 30,
     maxComponents: 6,
     scaling: "autoscale",
     targets: -1,
@@ -332,6 +351,14 @@ function parseArgs(argv) {
       opts.monitorDataset = argv[++i];
     } else if (arg === "--components" || arg === "-a") {
       opts.components = parseIntArg(arg, argv[++i]);
+    } else if (arg === "--n-ortho") {
+      opts.nOrtho = parseIntArg(arg, argv[++i]);
+    } else if (arg === "--reg-x") {
+      opts.regX = parseFloatArg(arg, argv[++i]);
+    } else if (arg === "--reg-y") {
+      opts.regY = parseFloatArg(arg, argv[++i]);
+    } else if (arg === "--permutations") {
+      opts.permutations = parseIntArg(arg, argv[++i]);
     } else if (arg === "--max-components") {
       opts.maxComponents = parseIntArg(arg, argv[++i]);
     } else if (arg === "--scaling") {
@@ -468,6 +495,81 @@ function main() {
     emitResult(raw + "\n", opts, parsed.ok ? 0 : 2);
   }
 
+  if (opts.cmd === "opls") {
+    const { csv } = readPrimaryCsv(opts, core);
+    const nOrtho =
+      opts.nOrtho !== null
+        ? opts.nOrtho
+        : opts.components !== null
+          ? opts.components
+          : 2;
+    const raw = core.opls_run_json(csv, nOrtho, opts.scaling, opts.targets);
+    const parsed = JSON.parse(raw);
+    emitResult(raw + "\n", opts, parsed.ok ? 0 : 2);
+  }
+
+  if (opts.cmd === "cca") {
+    const { csv } = readPrimaryCsv(opts, core);
+    const comps = opts.components !== null ? opts.components : 2;
+    const raw = core.cca_run_json(
+      csv,
+      comps,
+      opts.scaling,
+      opts.targets,
+      opts.regX,
+      opts.regY
+    );
+    const parsed = JSON.parse(raw);
+    emitResult(raw + "\n", opts, parsed.ok ? 0 : 2);
+  }
+
+  if (opts.cmd === "pls-svd") {
+    const { csv } = readPrimaryCsv(opts, core);
+    const comps = opts.components !== null ? opts.components : 2;
+    const raw = core.pls_svd_run_json(csv, comps, opts.scaling, opts.targets);
+    const parsed = JSON.parse(raw);
+    emitResult(raw + "\n", opts, parsed.ok ? 0 : 2);
+  }
+
+  if (opts.cmd === "pls-diag") {
+    const { csv } = readPrimaryCsv(opts, core);
+    const evalCsv = opts.evalFile ? readStrictFile(opts.evalFile) : "";
+    const algo = opts.algo || "simpls";
+    const comps = opts.components !== null ? opts.components : 3;
+    const raw = core.pls_diag_run_json(
+      csv,
+      evalCsv,
+      algo,
+      comps,
+      opts.scaling,
+      opts.targets
+    );
+    const parsed = JSON.parse(raw);
+    emitResult(raw + "\n", opts, parsed.ok ? 0 : 2);
+  }
+
+  if (opts.cmd === "perm-test") {
+    const { csv } = readPrimaryCsv(opts, core);
+    const algo = opts.algo || "simpls";
+    const comps = opts.components !== null ? opts.components : 3;
+    const seed = opts.seed !== null ? opts.seed : 2026;
+    const raw = core.perm_test_run_json(
+      csv,
+      algo,
+      comps,
+      opts.scaling,
+      opts.targets,
+      opts.permutations,
+      opts.folds,
+      seed
+    );
+    const parsed = JSON.parse(raw);
+    if (!parsed.ok) {
+      emitResult(raw + "\n", opts, 2);
+    }
+    emitResult(raw + "\n", opts, parsed.validated_non_overfit ? 0 : 3);
+  }
+
   if (opts.cmd === "cv") {
     const { csv } = readPrimaryCsv(opts, core);
     const algo = opts.algo || "simpls";
@@ -571,7 +673,14 @@ function main() {
   if (opts.cmd === "render-svg") {
     const { csv, consumedPositional } = readPrimaryCsv(opts, core);
     const monCsv = readMonitorCsv(opts, core);
-    const comps = opts.components !== null ? opts.components : 3;
+    const comps =
+      opts.svgMode === "opls" && opts.nOrtho !== null
+        ? opts.nOrtho
+        : opts.components !== null
+          ? opts.components
+          : opts.svgMode === "opls"
+            ? 2
+            : 3;
     const outArg =
       opts.out ||
       (opts.positional.length > consumedPositional

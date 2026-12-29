@@ -635,12 +635,82 @@ pub fn audit_run_json(
       }
       out.stringify()
     }
+    "cca" => {
+      let sc = match parse_scaling(scaling) {
+        Ok(s) => s
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let tbl = match
+        @pls.parse_dataset_csv(csv, n_targets=opt_n_targets(n_targets)) {
+        Ok(t) => t
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let y = match tbl.y {
+        Some(ym) => ym
+        None =>
+          return error_envelope(
+            @pls.InvalidDimension("CCA audit requires target (Y) columns"),
+          ).stringify()
+      }
+      let model = match @pls.fit_cca(tbl.x, y, n_components, scaling=sc) {
+        Ok(m) => m
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let cert = match @pls.audit_cca(tbl.x, y, model) {
+        Ok(c) => c
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let out : Json = {
+        "ok": ToJson::to_json(true),
+        "schema": ToJson::to_json(SCHEMA_V1),
+        "mode": ToJson::to_json("CCA"),
+        "certified": ToJson::to_json(cert.certified),
+        "audit": ToJson::to_json(cert),
+      }
+      out.stringify()
+    }
+    "opls" => {
+      let sc = match parse_scaling(scaling) {
+        Ok(s) => s
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let tbl = match
+        @pls.parse_dataset_csv(csv, n_targets=opt_n_targets(n_targets)) {
+        Ok(t) => t
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let y = match tbl.y {
+        Some(ym) => ym
+        None =>
+          return error_envelope(
+            @pls.InvalidDimension(
+              "OPLS audit requires single target (Y) column",
+            ),
+          ).stringify()
+      }
+      let model = match @pls.fit_opls(tbl.x, y, n_components, scaling=sc) {
+        Ok(m) => m
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let cert = match @pls.audit_opls(tbl.x, y, model) {
+        Ok(c) => c
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let out : Json = {
+        "ok": ToJson::to_json(true),
+        "schema": ToJson::to_json(SCHEMA_V1),
+        "mode": ToJson::to_json("OPLS"),
+        "certified": ToJson::to_json(cert.certified),
+        "audit": ToJson::to_json(cert),
+      }
+      out.stringify()
+    }
     _ =>
       error_envelope(
         @pls.InvalidParameters(
           "Unknown audit mode '" +
           mode +
-          "'; expected pls-simpls, pls-nipals, fastica, or pca-msp",
+          "'; expected pls-simpls, pls-nipals, fastica, pca-msp, cca, or opls",
         ),
       ).stringify()
   }
@@ -911,10 +981,43 @@ pub fn render_svg_text(
         Err(e) => error_envelope(e).stringify()
       }
     }
+    "opls" | "splot" => {
+      let sc = match parse_scaling(scaling) {
+        Ok(s) => s
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let tbl = match
+        @pls.parse_dataset_csv(csv, n_targets=opt_n_targets(n_targets)) {
+        Ok(t) => t
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let y = match tbl.y {
+        Some(ym) => ym
+        None =>
+          return error_envelope(
+            @pls.InvalidDimension(
+              "OPLS S-Plot SVG requires a target (Y) column",
+            ),
+          ).stringify()
+      }
+      let model = match @pls.fit_opls(tbl.x, y, n_components, scaling=sc) {
+        Ok(m) => m
+        Err(e) => return error_envelope(e).stringify()
+      }
+      let eff_title = if title.trim().length() > 0 {
+        title
+      } else {
+        "OPLS S-Plot: Predictive Covariance p(cov) vs. Correlation p(corr)"
+      }
+      match @pls.render_opls_splot_svg(model, tbl.x_names, title=eff_title) {
+        Ok(svg) => svg
+        Err(e) => error_envelope(e).stringify()
+      }
+    }
     _ =>
       error_envelope(
         @pls.InvalidParameters(
-          "Unknown SVG mode '" + mode + "'; expected pls, pca, or fastica",
+          "Unknown SVG mode '" + mode + "'; expected pls, pca, fastica, or opls",
         ),
       ).stringify()
   }
@@ -999,4 +1102,266 @@ pub fn render_html_report_text(title : String) -> String {
     | (_, _, Err(e), _)
     | (_, _, _, Err(e)) => error_envelope(e).stringify()
   }
+}
+
+///|
+/// Fit Canonical Correlation Analysis (`CCA`) with optional ridge regularization and audit certificate.
+#export_name("cca_run_json")
+pub fn cca_run_json(
+  csv : String,
+  n_components : Int32,
+  scaling : String,
+  n_targets : Int32,
+  reg_x : Double,
+  reg_y : Double,
+) -> String {
+  let sc = match parse_scaling(scaling) {
+    Ok(s) => s
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let tbl = match
+    @pls.parse_dataset_csv(csv, n_targets=opt_n_targets(n_targets)) {
+    Ok(t) => t
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let y = match tbl.y {
+    Some(ym) => ym
+    None =>
+      return error_envelope(
+        @pls.InvalidDimension("CCA requires target (Y) columns"),
+      ).stringify()
+  }
+  let model = match
+    @pls.fit_cca(tbl.x, y, n_components, scaling=sc, reg_x~, reg_y~) {
+    Ok(m) => m
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let cert = match @pls.audit_cca(tbl.x, y, model) {
+    Ok(c) => c
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let out : Json = {
+    "ok": ToJson::to_json(true),
+    "schema": ToJson::to_json(SCHEMA_V1),
+    "n_samples": ToJson::to_json(model.n_samples),
+    "n_features": ToJson::to_json(model.n_features),
+    "n_targets": ToJson::to_json(model.n_targets),
+    "n_components": ToJson::to_json(model.n_components),
+    "canonical_correlations": ToJson::to_json(model.canonical_correlations),
+    "wilks_lambda": ToJson::to_json(model.wilks_lambda),
+    "bartlett_chi2": ToJson::to_json(model.bartlett_chi2),
+    "bartlett_df": ToJson::to_json(model.bartlett_df),
+    "audit": ToJson::to_json(cert),
+  }
+  out.stringify()
+}
+
+///|
+/// Fit `PLSSVD` cross-covariance SVD on CSV data.
+#export_name("pls_svd_run_json")
+pub fn pls_svd_run_json(
+  csv : String,
+  n_components : Int32,
+  scaling : String,
+  n_targets : Int32,
+) -> String {
+  let sc = match parse_scaling(scaling) {
+    Ok(s) => s
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let tbl = match
+    @pls.parse_dataset_csv(csv, n_targets=opt_n_targets(n_targets)) {
+    Ok(t) => t
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let y = match tbl.y {
+    Some(ym) => ym
+    None =>
+      return error_envelope(
+        @pls.InvalidDimension("PLSSVD requires target (Y) columns"),
+      ).stringify()
+  }
+  let model = match @pls.fit_pls_svd(tbl.x, y, n_components, scaling=sc) {
+    Ok(m) => m
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let out : Json = {
+    "ok": ToJson::to_json(true),
+    "schema": ToJson::to_json(SCHEMA_V1),
+    "n_samples": ToJson::to_json(model.n_samples),
+    "n_features": ToJson::to_json(model.n_features),
+    "n_targets": ToJson::to_json(model.n_targets),
+    "n_components": ToJson::to_json(model.n_components),
+    "singular_values": ToJson::to_json(model.singular_values),
+    "explained_covariance_ratio": ToJson::to_json(
+      model.explained_covariance_ratio,
+    ),
+  }
+  out.stringify()
+}
+
+///|
+/// Fit Trygg & Wold `OPLS` (Orthogonal PLS) with S-Plot coordinates and independent audit certificate.
+#export_name("opls_run_json")
+pub fn opls_run_json(
+  csv : String,
+  n_ortho : Int32,
+  scaling : String,
+  n_targets : Int32,
+) -> String {
+  let sc = match parse_scaling(scaling) {
+    Ok(s) => s
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let tbl = match
+    @pls.parse_dataset_csv(csv, n_targets=opt_n_targets(n_targets)) {
+    Ok(t) => t
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let y = match tbl.y {
+    Some(ym) => ym
+    None =>
+      return error_envelope(
+        @pls.InvalidDimension("OPLS requires a single target (Y) column"),
+      ).stringify()
+  }
+  let model = match @pls.fit_opls(tbl.x, y, n_ortho, scaling=sc) {
+    Ok(m) => m
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let cert = match @pls.audit_opls(tbl.x, y, model) {
+    Ok(c) => c
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let out : Json = {
+    "ok": ToJson::to_json(true),
+    "schema": ToJson::to_json(SCHEMA_V1),
+    "n_samples": ToJson::to_json(model.n_samples),
+    "n_features": ToJson::to_json(model.n_features),
+    "n_ortho": ToJson::to_json(model.n_ortho),
+    "r2_x_predictive": ToJson::to_json(model.r2_x_predictive),
+    "r2_x_orthogonal": ToJson::to_json(model.r2_x_orthogonal),
+    "r2_x_total": ToJson::to_json(model.r2_x_total),
+    "r2_y": ToJson::to_json(model.r2_y),
+    "rmsec": ToJson::to_json(model.rmsec),
+    "x_names": ToJson::to_json(tbl.x_names),
+    "s_plot_cov": ToJson::to_json(model.s_plot_cov),
+    "s_plot_corr": ToJson::to_json(model.s_plot_corr),
+    "audit": ToJson::to_json(cert),
+  }
+  out.stringify()
+}
+
+///|
+/// Run ASTM E1655 PLS leverage, score-space Hotelling `T^2`, `X`-SPE, and studentized residual diagnostics.
+#export_name("pls_diag_run_json")
+pub fn pls_diag_run_json(
+  train_csv : String,
+  eval_csv : String,
+  algorithm : String,
+  n_components : Int32,
+  scaling : String,
+  n_targets : Int32,
+) -> String {
+  let algo = match parse_pls_algo(algorithm) {
+    Ok(a) => a
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let sc = match parse_scaling(scaling) {
+    Ok(s) => s
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let tr_tbl = match
+    @pls.parse_dataset_csv(train_csv, n_targets=opt_n_targets(n_targets)) {
+    Ok(t) => t
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let tr_y = match tr_tbl.y {
+    Some(ym) => ym
+    None =>
+      return error_envelope(
+        @pls.InvalidDimension("pls-diag requires target (Y) columns"),
+      ).stringify()
+  }
+  let cfg = @pls.PlsConfig::default(n_components, algorithm=algo, scaling=sc)
+  let model = match @pls.fit_pls(tr_tbl.x, tr_y, cfg) {
+    Ok(m) => m
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let (ev_x, ev_y_opt) = if eval_csv.trim().length() > 0 {
+    match @pls.parse_dataset_csv(eval_csv, n_targets=opt_n_targets(n_targets)) {
+      Ok(et) => (et.x, et.y)
+      Err(e) => return error_envelope(e).stringify()
+    }
+  } else {
+    (tr_tbl.x, Some(tr_y))
+  }
+  let diag = match
+    @pls.diagnose_pls_samples(model, tr_tbl.x, ev_x, y_new_opt=ev_y_opt) {
+    Ok(d) => d
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let out : Json = {
+    "ok": ToJson::to_json(true),
+    "schema": ToJson::to_json(SCHEMA_V1),
+    "diagnostics": ToJson::to_json(diag),
+  }
+  out.stringify()
+}
+
+///|
+/// Run Eriksson et al. (2006) deterministic `Y`-scrambling permutation validation for PLS.
+#export_name("perm_test_run_json")
+pub fn perm_test_run_json(
+  csv : String,
+  algorithm : String,
+  n_components : Int32,
+  scaling : String,
+  n_targets : Int32,
+  n_permutations : Int32,
+  cv_folds : Int32,
+  seed : Int32,
+) -> String {
+  let algo = match parse_pls_algo(algorithm) {
+    Ok(a) => a
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let sc = match parse_scaling(scaling) {
+    Ok(s) => s
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let tbl = match
+    @pls.parse_dataset_csv(csv, n_targets=opt_n_targets(n_targets)) {
+    Ok(t) => t
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let y = match tbl.y {
+    Some(ym) => ym
+    None =>
+      return error_envelope(
+        @pls.InvalidDimension("perm-test requires target (Y) columns"),
+      ).stringify()
+  }
+  let seed_u = if seed >= 0 { seed.to_uint64() } else { 2026UL }
+  let res = match
+    @pls.permutation_test_pls(
+      tbl.x,
+      y,
+      n_components,
+      n_permutations~,
+      algorithm=algo,
+      scaling=sc,
+      cv_folds~,
+      seed=seed_u,
+    ) {
+    Ok(r) => r
+    Err(e) => return error_envelope(e).stringify()
+  }
+  let out : Json = {
+    "ok": ToJson::to_json(true),
+    "schema": ToJson::to_json(SCHEMA_V1),
+    "validated_non_overfit": ToJson::to_json(res.validated_non_overfit),
+    "permutation": ToJson::to_json(res),
+  }
+  out.stringify()
 }
