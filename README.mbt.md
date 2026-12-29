@@ -137,3 +137,46 @@ test "readme pls-da cultivar classification and utf16le bytes parsing" {
   assert_true(eval_res.macro_f1 >= 0.94)
 }
 ```
+
+## 7. Multi-Block Canonical Correlation Analysis (`CCA`) & `PLSSVD`
+
+```mbt check
+///|
+test "readme cca canonical correlation and plssvd cross-decomposition" {
+  let ds = @pls.multiblock_biometrics_cca_dataset()
+  let y = ds.y.unwrap()
+  let cca = @pls.fit_cca(ds.x, y, 3, scaling=AutoScale).unwrap()
+  assert_true(cca.canonical_correlations[0] > 0.94)
+  assert_true(cca.wilks_lambda[0] < 0.05)
+  let cert = @pls.audit_cca(ds.x, y, cca).unwrap()
+  assert_true(cert.certified)
+  assert_true(cert.cross_corr_err < 1.0e-12)
+
+  let svd_m = @pls.fit_pls_svd(ds.x, y, 2, scaling=AutoScale).unwrap()
+  assert_true(
+    svd_m.explained_covariance_ratio[0] + svd_m.explained_covariance_ratio[1] >
+    0.98,
+  )
+}
+```
+
+## 8. Orthogonal PLS (`OPLS`), S-Plot & ASTM E1655 Outlier Diagnostics
+
+```mbt check
+///|
+test "readme opls drift filtering and astm e1655 leverage diagnostics" {
+  let ds = @pls.metabolomics_opls_drift_dataset()
+  let y = ds.y.unwrap()
+  let opls = @pls.fit_opls(ds.x, y, 2, scaling=AutoScale).unwrap()
+  assert_true(opls.r2_y > 0.98)
+  let cert = @pls.audit_opls(ds.x, y, opls).unwrap()
+  assert_true(cert.certified)
+  assert_true(cert.pls1_equiv_coef_diff < 1.0e-11)
+
+  let nir = @pls.nir_wide_calibration_dataset()
+  let yn = nir.y.unwrap()
+  let pls = @pls.fit_pls_simpls(nir.x, yn, 4, scaling=AutoScale).unwrap()
+  let diag = @pls.diagnose_pls_samples(pls, nir.x, nir.x, y_new_opt=Some(yn)).unwrap()
+  assert_eq(diag.n_eval, 28)
+}
+```

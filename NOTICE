@@ -9,7 +9,13 @@ and SplitMix64 deterministic PRNG), preprocessing scalers (MeanCenter,
 AutoScale, Pareto), SIMPLS and NIPALS Partial Least Squares (PLS1/PLS2)
 engines, Partial Least Squares Discriminant Analysis (PLS-DA with confusion
 matrix, macro-F1, sensitivity/specificity, and exact Mann-Whitney ROC-AUC),
-Variable Importance in Projection (VIP), deterministic K-fold and
+Orthogonal Partial Least Squares (OPLS with Wiklund S-Plot biomarker discovery
+and exact PLS1 equivalence), full scikit-learn cross_decomposition coverage
+(PLSSVD, symmetric PLSCanonical, and Hotelling/Ridge-Regularized CCA with
+Wilks' Lambda and Bartlett chi-square tests), ASTM E1655 multivariate
+diagnostics (hat-matrix leverage, score-space Hotelling T^2, X-SPE, studentized
+residuals), Eriksson Y-scrambling permutation validation, Variable Importance
+in Projection (VIP), deterministic K-fold and
 Leave-One-Out cross-validation, Parallel and Deflationary FastICA with
 LogCosh/Exp/Cube contrast functions, PCA Multivariate Statistical Process
 Monitoring (Hotelling T^2, Jackson-Mudholkar SPE/Q-residual, and Westerhuis
@@ -27,7 +33,8 @@ Upstream Algorithm & API Attribution
 
 This project is a clean-room pure MoonBit port inspired by and aligned with the
 mathematical formulations and API conventions of scikit-learn
-(cross_decomposition.PLSRegression and decomposition.FastICA) together with
+(cross_decomposition.PLSRegression, PLSCanonical, PLSSVD, CCA, and
+decomposition.FastICA) together with
 the classic chemometrics and blind-source-separation literature:
 
   Upstream Repository : https://github.com/scikit-learn/scikit-learn
@@ -52,6 +59,16 @@ the classic chemometrics and blind-source-separation literature:
   - J. A. Westerhuis, S. P. Gurden, and A. K. Smilde (2000), "Generalized
     contribution plots in multivariate statistical process monitoring",
     Chemometrics and Intelligent Laboratory Systems 51(1):95-114.
+  - J. Trygg and S. Wold (2002), "Orthogonal projections to latent structures
+    (O-PLS)", Journal of Chemometrics 16(3):119-128.
+  - S. Wiklund et al. (2008), "Visualization of GC/TOF-MS-based metabolomics
+    data for identification of biochemically interesting compounds using OPLS
+    class models" (S-Plot), Analytical Chemistry 80(1):115-122.
+  - H. Hotelling (1936), "Relations between two sets of variates", Biometrika
+    28(3/4):321-377 (Canonical Correlation Analysis & Wilks/Bartlett tests).
+  - ASTM E1655-17, "Standard Practices for Infrared Multivariate Quantitative
+    Analysis" (leverage & outlier diagnostics) and L. Eriksson et al. (2006),
+    Multi- and Megavariate Data Analysis (Y-scrambling permutation validation).
 
 In compliance with the upstream BSD 3-Clause License of scikit-learn, the
 original copyright and license notice is reproduced verbatim below:

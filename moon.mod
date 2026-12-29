@@ -1,6 +1,6 @@
 name = "sheena325/pls"
 
-version = "0.1.0"
+version = "0.2.0"
 
 readme = "README.md"
 
@@ -12,13 +12,13 @@ keywords = [
   "pls",
   "simpls",
   "nipals",
+  "opls",
+  "cca",
   "fastica",
-  "ica",
-  "pca",
   "chemometrics",
   "hotelling",
 ]
 
 preferred_target = "wasm-gc"
 
-description = "Clean-room pure MoonBit multivariate chemometrics and blind-source-separation library aligned with scikit-learn (SIMPLS/NIPALS PLS1 & PLS2, VIP, K-fold/LOO CV, Symmetric & Deflationary FastICA, PCA Hotelling T^2 & SPE/Q-residual monitoring, audit certificates, and offline SVG/HTML reporting)"
+description = "Clean-room pure MoonBit multivariate statistics, cross-decomposition & chemometrics library aligned with scikit-learn (SIMPLS/NIPALS PLS1/PLS2, PLS-DA, OPLS+S-Plot, PLSSVD, PLSCanonical, Regularized CCA, FastICA, PCA Hotelling T^2/SPE monitoring, ASTM E1655 diagnostics, permutation testing, and offline SVG/HTML reporting)"
