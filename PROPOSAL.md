@@ -40,4 +40,4 @@ MoonBit PLS（`sheena325/pls@0.2.0`）是零第三方运行时依赖（仅依赖
 - 采用 MoonBit 1.0 原生包结构（`moon.mod` + `moon.pkg`）与 `Result[T, PlsError]` 错误处理，非测试源码零 `unwrap()`/`panic()`/`_ => ()`，剥离 Python/Cython/LAPACK 依赖；
 - 纯 MoonBit 收口核心数值求解、UTF-16 字节解码与离线 SVG/HTML 渲染，保证 `js`/`wasm-gc`/`native` 三后端一致并通过 `tools/pls.cjs` 服务 Web 与 CI；
 - 补齐上游未内置的 SIMPLS、OPLS/S-Plot、VIP、Hotelling $T^2$/SPE 过程监控、ASTM E1655 诊断与独立数学审计证书；
-- 发布与 CI 状态：公开仓 `https://github.com/sheena325/moonbit-pls` 保持分阶段提交与全绿 CI，`sheena325/pls` 已上线 `mooncakes.io`（`https://mooncakes.io/docs/sheena325/pls`，`v0.1.0` 已发布，`v0.2.0` 随本次升级同步发布并回填绿灯 Run ID）。
+- 发布与 CI 状态：公开仓 `https://github.com/sheena325/moonbit-pls` 保持 18 个分阶段提交与全绿 CI（绿灯 Run `52561138807`，`https://github.com/sheena325/moonbit-pls/actions/runs/52561138807`）；核心库 **`sheena325/pls@0.2.0`** 已正式发布至 `mooncakes.io`（`https://mooncakes.io/docs/sheena325/pls`，`HTTP 200`，支持直接 `moon add sheena325/pls@0.2.0` 并已通过外部独立工程安装实跑）。

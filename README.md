@@ -7,7 +7,7 @@
 - **Machine-Precision Dual Independent Verification**: **77 / 77** MoonBit tests × 3 backends (`--deny-warn`, incl. 8 executable `README.mbt.md` doc-tests and 6 P0-5 tamper-detection negative-control audits) + **18 / 18** independent NumPy/SciPy oracle scenarios (**`5.684e-14`** max error) + **10 / 10** direct upstream `scikit-learn 1.10.0` cross-checks (**`5.684e-14`** max error).
 - **Production Fail-Closed I/O & Visualization**: Pure-MoonBit UTF-8 / UTF-16 LE BOM / UTF-16 BE BOM bytes decoder (`decode_text_bytes`, `parse_csv_bytes`, `parse_pls_da_csv_bytes`), 1-based line diagnostics, physical unit normalization (`ABS`/`MABS`/`V`/`MV`/`UV` & `G_L`/`MG_L`/`UG_L`/`PPM`/`PCT`), 16 MiB CLI input guard, atomic `--out --exclusive` hard-link publishing, and zero-dependency offline **SVG** (PLS, PCA-MSP, FastICA, OPLS S-Plot) & **HTML5** audit reporting.
 
-> **`mooncakes.io` & Repository**: Public repository [github.com/sheena325/moonbit-pls](https://github.com/sheena325/moonbit-pls) · Package page [mooncakes.io/docs/sheena325/pls](https://mooncakes.io/docs/sheena325/pls) (`v0.1.0` live; preparing `v0.2.0` CI verification and release publish).
+> **Live on `mooncakes.io`**: Install with `moon add sheena325/pls@0.2.0` ([mooncakes.io/docs/sheena325/pls](https://mooncakes.io/docs/sheena325/pls), verified live external `moon add` install) · Public repo: [github.com/sheena325/moonbit-pls](https://github.com/sheena325/moonbit-pls) · Verified green CI ([Run `52561138807`](https://github.com/sheena325/moonbit-pls/actions/runs/52561138807), 18-scenario NumPy/SciPy & 10-check upstream `scikit-learn` `max_err = 5.684e-14`).
 
 ---
 
