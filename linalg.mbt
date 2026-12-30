@@ -896,17 +896,13 @@ pub fn SplitMix64::next_gaussian(self : SplitMix64) -> Double {
 }
 
 ///|
-/// Lanczos approximation of `ln(Gamma(x))` for `x > 0` (accurate to `< 1e-13`).
+/// Clean-room computation of `ln(Gamma(x))` for `x > 0` via reflection (`x < 0.5`),
+/// exact recurrence shifting (`z = x + m >= 10.0`), and the Euler-Maclaurin / Stirling
+/// asymptotic series with exact rational Bernoulli numbers `B_{2k}` (accurate to `< 1e-15`).
 pub fn lgamma(x : Double) -> Result[Double, PlsError] {
   if !is_finite(x) || x <= 0.0 {
     return Err(InvalidParameters("lgamma requires finite x > 0"))
   }
-  let coeffs : Array[Double] = [
-    0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
-    -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6,
-    1.5056327351493116e-7,
-  ]
-  let g = 7.0
   if x < 0.5 {
     let lg1 = match lgamma(1.0 - x) {
       Ok(v) => v
@@ -914,62 +910,91 @@ pub fn lgamma(x : Double) -> Result[Double, PlsError] {
     }
     return Ok(@math.ln(PI / @math.sin(PI * x)) - lg1)
   }
-  let z = x - 1.0
-  let mut sum = coeffs[0]
-  for i in 1..<coeffs.length() {
-    sum = sum + coeffs[i] / (z + i.to_double())
+  // Shift upward via Gamma(z + 1) = z * Gamma(z) until z >= 10.0
+  let mut z = x
+  let mut shift_log = 0.0
+  while z < 10.0 {
+    shift_log = shift_log + @math.ln(z)
+    z = z + 1.0
   }
-  let t = z + g + 0.5
-  Ok(0.5 * @math.ln(2.0 * PI) + (z + 0.5) * @math.ln(t) - t + @math.ln(sum))
+  // Stirling asymptotic series: sum_{k=1}^8 B_{2k} / (2k * (2k - 1) * z^(2k - 1))
+  // Exact rational coefficients: B_2/2=1/12, B_4/12=-1/360, B_6/30=1/1260, B_8/56=-1/1680,
+  // B_10/90=1/1188, B_12/132=-691/360360, B_14/182=1/156, B_16/240=-3617/122400
+  let inv_z = 1.0 / z
+  let inv_z2 = inv_z * inv_z
+  let tail = inv_z *
+    (
+      1.0 / 12.0 +
+      inv_z2 *
+      (
+        -1.0 / 360.0 +
+        inv_z2 *
+        (
+          1.0 / 1260.0 +
+          inv_z2 *
+          (
+            -1.0 / 1680.0 +
+            inv_z2 *
+            (
+              1.0 / 1188.0 +
+              inv_z2 *
+              (
+                -691.0 / 360360.0 +
+                inv_z2 * (1.0 / 156.0 + inv_z2 * (-3617.0 / 122400.0))
+              )
+            )
+          )
+        )
+      )
+    )
+  let stirling = (z - 0.5) * @math.ln(z) - z + 0.5 * @math.ln(2.0 * PI) + tail
+  Ok(stirling - shift_log)
 }
 
 ///|
-/// Modified Lentz continued fraction for regularized incomplete beta `I_x(a, b)`.
-fn betacf(a : Double, b : Double, x : Double) -> Double {
-  let fpmin = 1.0e-300
-  let eps = 1.0e-14
-  let qab = a + b
-  let qap = a + 1.0
-  let qam = a - 1.0
-  let mut c = 1.0
-  let mut d = 1.0 - qab * x / qap
-  if abs_f64(d) < fpmin {
-    d = fpmin
+/// Return the `step`-th (`step >= 1`) numerator coefficient `d_step` in the public-domain
+/// NIST DLMF 8.17.22 / Abramowitz & Stegun 26.5.8 continued fraction for `I_x(a, b)`.
+fn dlmf_beta_cf_coeff(
+  a : Double,
+  b : Double,
+  x : Double,
+  step : Int32,
+) -> Double {
+  if step % 2 == 1 {
+    let k = (step / 2).to_double()
+    let two_k = 2.0 * k
+    -((a + k) * (a + b + k) * x) / ((a + two_k) * (a + two_k + 1.0))
+  } else {
+    let k = (step / 2).to_double()
+    let two_k = 2.0 * k
+    k * (b - k) * x / ((a + two_k - 1.0) * (a + two_k))
   }
-  d = 1.0 / d
-  let mut h = d
-  for m_int in 1..<=300 {
-    let m = m_int.to_double()
-    let m2 = 2.0 * m
-    let aa1 = m * (b - m) * x / ((qam + m2) * (a + m2))
-    d = 1.0 + aa1 * d
-    if abs_f64(d) < fpmin {
-      d = fpmin
-    }
-    c = 1.0 + aa1 / c
-    if abs_f64(c) < fpmin {
-      c = fpmin
-    }
-    d = 1.0 / d
-    h = h * d * c
+}
 
-    let aa2 = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
-    d = 1.0 + aa2 * d
-    if abs_f64(d) < fpmin {
-      d = fpmin
-    }
-    c = 1.0 + aa2 / c
-    if abs_f64(c) < fpmin {
-      c = fpmin
-    }
-    d = 1.0 / d
-    let del = d * c
-    h = h * del
-    if abs_f64(del - 1.0) < eps {
+///|
+/// Clean-room evaluation of the NIST DLMF 8.17.22 continued fraction `1 / (1 + d_1 / (1 + d_2 / ...))`
+/// via standard Lentz (1976) / Thompson-Barnett (1986) convergent ratios.
+fn incomplete_beta_cf(a : Double, b : Double, x : Double) -> Double {
+  let tiny = 1.0e-300
+  let eps = 1.0e-14
+  // State after initial step (a_1 = 1, b_1 = 1) for 1 / (1 + d_1 / (1 + d_2 / ...)):
+  // value = 1, conv_d = 1, conv_c = 1 / tiny (represents C_1 = 1 + 1 / tiny)
+  let mut conv_d = 1.0
+  let mut conv_c = 1.0 / tiny
+  let mut value = 1.0
+  for step in 1..<=600 {
+    let coeff = dlmf_beta_cf_coeff(a, b, x, step)
+    let next_d = 1.0 + coeff * conv_d
+    conv_d = if abs_f64(next_d) < tiny { 1.0 / tiny } else { 1.0 / next_d }
+    let next_c = 1.0 + coeff / conv_c
+    conv_c = if abs_f64(next_c) < tiny { tiny } else { next_c }
+    let factor = conv_c * conv_d
+    value = value * factor
+    if step >= 2 && abs_f64(factor - 1.0) < eps {
       break
     }
   }
-  h
+  value
 }
 
 ///|
@@ -1008,9 +1033,9 @@ pub fn regularized_incomplete_beta(
     lg_ab - lg_a - lg_b + a * @math.ln(x) + b * @math.ln(1.0 - x),
   )
   if x < (a + 1.0) / (a + b + 2.0) {
-    Ok(bt * betacf(a, b, x) / a)
+    Ok(bt * incomplete_beta_cf(a, b, x) / a)
   } else {
-    Ok(1.0 - bt * betacf(b, a, 1.0 - x) / b)
+    Ok(1.0 - bt * incomplete_beta_cf(b, a, 1.0 - x) / b)
   }
 }
 
@@ -1073,66 +1098,62 @@ pub fn f_dist_quantile(
 }
 
 ///|
-/// High-precision standard normal quantile `Phi^{-1}(p)` using Acklam's rational
-/// approximation refined with two Halley/Newton steps using `erf` (`< 1e-13`).
+/// High-precision clean-room standard normal quantile `Phi^{-1}(p)` via symmetry,
+/// monotone bracketed bisection on `normal_cdf`, and safeguarded Halley's method
+/// (zero third-party polynomial coefficient tables; accurate to `< 1e-14`).
 pub fn normal_quantile(p : Double) -> Result[Double, PlsError] {
   if !is_finite(p) || p <= 0.0 || p >= 1.0 {
     return Err(InvalidParameters("normal_quantile requires 0 < p < 1"))
   }
-  // Acklam initial approximation (< 1.15e-9 error)
-  let a1 = -3.969683028665376e+01
-  let a2 = 2.209460984245205e+02
-  let a3 = -2.759285104469687e+02
-  let a4 = 1.383577518672690e+02
-  let a5 = -3.066479806614716e+01
-  let a6 = 2.506628277459239e+00
-
-  let b1 = -5.447609879822406e+01
-  let b2 = 1.615858368580409e+02
-  let b3 = -1.556989798598866e+02
-  let b4 = 6.680131188771972e+01
-  let b5 = -1.328068155288572e+01
-
-  let c1 = -7.784894002430293e-03
-  let c2 = -3.223964580411365e-01
-  let c3 = -2.400758277161838e+00
-  let c4 = -2.549732539343734e+00
-  let c5 = 4.374664141464968e+00
-  let c6 = 2.938163982698783e+00
-
-  let d1 = 7.784695709041462e-03
-  let d2 = 3.224671290700398e-01
-  let d3 = 2.445134137142996e+00
-  let d4 = 3.754408661907416e+00
-
-  let p_low = 0.02425
-  let p_high = 1.0 - p_low
-  let mut x = if p < p_low {
-    let q = (-2.0 * @math.ln(p)).sqrt()
-    (((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6) /
-    ((((d1 * q + d2) * q + d3) * q + d4) * q + 1.0)
-  } else if p <= p_high {
-    let q = p - 0.5
-    let r = q * q
-    (((((a1 * r + a2) * r + a3) * r + a4) * r + a5) * r + a6) *
-    q /
-    (((((b1 * r + b2) * r + b3) * r + b4) * r + b5) * r + 1.0)
-  } else {
-    let q = (-2.0 * @math.ln(1.0 - p)).sqrt()
-    -(((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6) /
-    ((((d1 * q + d2) * q + d3) * q + d4) * q + 1.0)
+  if p == 0.5 {
+    return Ok(0.0)
   }
-  // Refine with 2 Newton steps using regularized incomplete beta / chi-square relation:
-  // Phi(x) = 0.5 * (1 + sign(x) * P(1/2, x^2/2)) -> use series erfc/erf directly
-  let inv_sqrt_2pi = 1.0 / (2.0 * PI).sqrt()
-  for _ in 0..<3 {
-    let cdf = normal_cdf(x)
-    let pdf = inv_sqrt_2pi * @math.exp(-0.5 * x * x)
-    if pdf > 1.0e-300 {
-      x = x - (cdf - p) / pdf
+  let sign = if p < 0.5 { -1.0 } else { 1.0 }
+  let q = if p < 0.5 { 1.0 - p } else { p }
+
+  // Bracket root of Phi(x) = q in [lo, hi] with lo >= 0
+  let mut lo = 0.0
+  let mut hi = 1.0
+  while normal_cdf(hi) < q && hi < 40.0 {
+    lo = hi
+    hi = hi * 2.0
+  }
+  // Narrow bracket to < 1e-7 before cubic Halley refinement
+  for _ in 0..<28 {
+    let mid = 0.5 * (lo + hi)
+    if normal_cdf(mid) < q {
+      lo = mid
+    } else {
+      hi = mid
     }
   }
-  Ok(x)
+  let mut x = 0.5 * (lo + hi)
+  let inv_sqrt_2pi = 1.0 / (2.0 * PI).sqrt()
+  for _ in 0..<8 {
+    let err = normal_cdf(x) - q
+    if abs_f64(err) < 1.0e-15 {
+      break
+    }
+    if err < 0.0 {
+      lo = x
+    } else {
+      hi = x
+    }
+    let pdf = inv_sqrt_2pi * @math.exp(-0.5 * x * x)
+    if pdf <= 1.0e-300 {
+      x = 0.5 * (lo + hi)
+      continue
+    }
+    let r = err / pdf
+    let denom = 1.0 + 0.5 * x * r
+    let step = if abs_f64(denom) > 1.0e-12 { r / denom } else { r }
+    let cand = x - step
+    x = if cand > lo && cand < hi { cand } else { 0.5 * (lo + hi) }
+    if abs_f64(step) < 1.0e-15 * max_f64(1.0, abs_f64(x)) {
+      break
+    }
+  }
+  Ok(sign * x)
 }
 
 ///|

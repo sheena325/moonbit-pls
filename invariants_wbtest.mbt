@@ -110,20 +110,45 @@ test "wb linalg: one-sided Jacobi thin SVD on tall and wide matrices" {
 }
 
 ///|
-test "wb linalg: F-distribution and normal quantiles precision" {
+test "wb linalg: clean-room lgamma, incomplete beta, F-dist and normal quantiles precision" {
+  // Exact analytical lgamma checks: Gamma(0.5) = sqrt(pi), Gamma(5) = 24, Gamma(1) = 1
+  assert_true(abs_f64(lgamma(0.5).unwrap() - 0.5 * @math.ln(PI)) < 1.0e-14)
+  assert_true(abs_f64(lgamma(1.0).unwrap()) < 1.0e-14)
+  assert_true(abs_f64(lgamma(5.0).unwrap() - @math.ln(24.0)) < 1.0e-14)
+  // Reflection identity: lgamma(0.25) + lgamma(0.75) == ln(pi / sin(pi/4)) == ln(pi * sqrt(2))
+  assert_true(
+    abs_f64(
+      lgamma(0.25).unwrap() + lgamma(0.75).unwrap() - @math.ln(PI * 2.0.sqrt()),
+    ) <
+    1.0e-14,
+  )
+  // Incomplete beta symmetry: I_x(a, b) + I_{1-x}(b, a) == 1
+  let ib1 = regularized_incomplete_beta(0.37, 2.5, 6.5).unwrap()
+  let ib2 = regularized_incomplete_beta(0.63, 6.5, 2.5).unwrap()
+  assert_true(abs_f64(ib1 + ib2 - 1.0) < 1.0e-14)
+
+  // Normal quantile round-trip & symmetry across tails (zero third-party coefficient tables)
+  assert_eq(normal_quantile(0.5).unwrap(), 0.0)
+  for p in [0.0001, 0.001, 0.01, 0.05, 0.25, 0.75, 0.95, 0.99, 0.999, 0.9999] {
+    let z = normal_quantile(p).unwrap()
+    assert_true(abs_f64(normal_cdf(z) - p) < 1.0e-13)
+    let z_sym = normal_quantile(1.0 - p).unwrap()
+    assert_true(abs_f64(z + z_sym) < 1.0e-13)
+  }
+
   // Reference values from scipy.stats.norm.ppf & scipy.stats.f.ppf
   let z95 = normal_quantile(0.95).unwrap()
   let z99 = normal_quantile(0.99).unwrap()
-  assert_true(abs_f64(z95 - 1.6448536269514722) < 1.0e-11)
-  assert_true(abs_f64(z99 - 2.3263478740408408) < 1.0e-11)
+  assert_true(abs_f64(z95 - 1.6448536269514722) < 1.0e-13)
+  assert_true(abs_f64(z99 - 2.3263478740408408) < 1.0e-13)
 
   // Exact F(3, 37) quantiles from scipy.stats.f.ppf
   let f95 = f_dist_quantile(0.95, 3.0, 37.0).unwrap()
   let f99 = f_dist_quantile(0.99, 3.0, 37.0).unwrap()
   assert_true(abs_f64(f_dist_cdf(f95, 3.0, 37.0).unwrap() - 0.95) < 1.0e-12)
   assert_true(abs_f64(f_dist_cdf(f99, 3.0, 37.0).unwrap() - 0.99) < 1.0e-12)
-  assert_true(abs_f64(f95 - 2.858796053950291) < 1.0e-11)
-  assert_true(abs_f64(f99 - 4.359539785848905) < 1.0e-11)
+  assert_true(abs_f64(f95 - 2.858796053950291) < 1.0e-12)
+  assert_true(abs_f64(f99 - 4.359539785848905) < 1.0e-12)
 }
 
 ///|

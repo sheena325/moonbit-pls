@@ -1,5 +1,5 @@
 MoonBit PLS (sheena325/pls)
-Copyright 2026 sheena325
+Copyright 2026 sheena325 and moonbit-pls contributors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 All MoonBit source code, dense linear algebra (one-sided Hestenes-Jacobi thin
@@ -75,7 +75,7 @@ original copyright and license notice is reproduced verbatim below:
 
   BSD 3-Clause License
 
-  Copyright (c) 2007-2024 The scikit-learn developers.
+  Copyright (c) 2007-2026 The scikit-learn developers.
   All rights reserved.
 
   Redistribution and use in source and binary forms, with or without
@@ -102,3 +102,21 @@ original copyright and license notice is reproduced verbatim below:
   CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
   OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+-------------------------------------------------------------------------------
+Non-Endorsement & Standards Trademark Notice
+-------------------------------------------------------------------------------
+
+- This project is an independent clean-room implementation and is not
+  affiliated with, sponsored by, or endorsed by the scikit-learn developers.
+- References to ASTM E1655 identify standard mathematical outlier diagnostics
+  (hat-matrix leverage, Hotelling T^2, SPE, and studentized residuals) widely
+  taught in multivariate statistics. No copyrighted text or tables from ASTM
+  International are reproduced in this repository, and this library is neither
+  certified nor endorsed by ASTM International.
+- Special functions (`lgamma`, `regularized_incomplete_beta`, `normal_quantile`)
+  are clean-room first-principles implementations (exact rational Bernoulli
+  Stirling series, NIST DLMF 8.17.22 public-domain continued fraction, and
+  bracketed Halley inversion) containing zero third-party floating-point
+  approximation tables or proprietary textbook code. SplitMix64 PRNG constants
+  follow Steele, Lea & Flood (2014) / Sebastiano Vigna (2015, CC0 1.0).

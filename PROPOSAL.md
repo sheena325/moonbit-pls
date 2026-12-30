@@ -9,7 +9,7 @@
 - 是否为移植项目：是（算法与约定洁净室移植并对齐 `scikit-learn` 的 `cross_decomposition` / `FastICA` / `metrics` 及经典化学计量学文献）
 
 ## 项目简介
-MoonBit PLS（`sheena325/pls@0.2.0`）是零第三方运行时依赖（仅依赖 `moonbitlang/core`）、原生支持 `js` / `wasm-gc` / `native` 三后端的纯 MoonBit 1.0 多变量统计与交叉分解库。面向需要在浏览器 Wasm-GC、Node.js 或原生 CLI 中处理高维共线性矩阵（$p \gg n$）、双块关联分析、盲源分离与工业过程监控的开发者，项目提供 `Matrix`、`DatasetTable`、`LabeledDatasetTable` 抽象，以及 `SIMPLS`/`NIPALS` 偏最小二乘（`PLS1`/`PLS2`/`PLS-DA`）、正交偏最小二乘 `OPLS`（含 S-Plot）、`PLSSVD`、`PLSCanonical`、经典及岭正则 `CCA`、`FastICA`、PCA Hotelling $T^2$/SPE 过程监控、ASTM E1655 诊断与 Eriksson $Y$-置换检验。
+MoonBit PLS（`sheena325/pls@0.2.1`）是零第三方运行时依赖（仅依赖 `moonbitlang/core`）、原生支持 `js` / `wasm-gc` / `native` 三后端的纯 MoonBit 1.0 多变量统计与交叉分解库。面向需要在浏览器 Wasm-GC、Node.js 或原生 CLI 中处理高维共线性矩阵（$p \gg n$）、双块关联分析、盲源分离与工业过程监控的开发者，项目提供 `Matrix`、`DatasetTable`、`LabeledDatasetTable` 抽象，以及 `SIMPLS`/`NIPALS` 偏最小二乘（`PLS1`/`PLS2`/`PLS-DA`）、正交偏最小二乘 `OPLS`（含 S-Plot）、`PLSSVD`、`PLSCanonical`、经典及岭正则 `CCA`、`FastICA`、PCA Hotelling $T^2$/SPE 过程监控、ASTM E1655 诊断与 Eriksson $Y$-置换检验。
 
 ## 通用性说明
 - 核心算法覆盖光谱定量、代谢组学标志物筛选、多模态生理指标关联、EEG/ECG 盲源分离与工业多传感器质控等跨行业场景；库内公开的瘦 SVD、对称 Jacobi 特征分解、$F$/正态/$\chi^2$ 分位数、缩放器与 UTF-8/UTF-16 BOM 解析器均可被下游 MoonBit 库直接复用。
@@ -27,7 +27,7 @@ MoonBit PLS（`sheena325/pls@0.2.0`）是零第三方运行时依赖（仅依赖
 - 域外诊断与置换验证（`pls_diag.mbt`）：ASTM E1655 杠杆值 $h_i$、得分 $T^2$、$X$-SPE、学生化残差诊断（`diagnose_pls_samples`）及 Eriksson $Y$-置换检验（`permutation_test_pls`）；
 - 盲源分离与统计过程监控（`fastica.mbt`、`pca_msp.mbt`）：6 组合 FastICA 与 PCA Hotelling $T^2$/SPE 监控及 Westerhuis 故障贡献度分解；
 - Fail-Closed I/O 与可视化（`parser.mbt`、`audit.mbt`、`viz.mbt`、`js/api.mbt`、`tools/pls.cjs`）：纯 MoonBit UTF-8/UTF-16 LE/BE BOM 解码、1-based 行号报错、`16 MiB` CLI 上限、独立审计证书、4 类离线 SVG 与单文件 HTML5 报告；
-- 完整测试与双对照验证：`moonc v1.0.0-rc3` 下 **77 项** MoonBit 测试（含 8 项 `README.mbt.md` 文档测试）三后端 `--deny-warn` 全绿、46 项 CLI 契约、9 项变异包拒绝、独立消费端 `examples/public_consumer/` 三后端一致；18 场景独立 NumPy/SciPy 验证（`verification/verify_oracle.py`，最大误差 `5.684e-14`）及 10 项直连上游 `scikit-learn` 验证（`verification/verify_sklearn.py`，最大误差 `5.684e-14`）；详表见 `VALIDATION.md` 与 `SOURCES.md`；
+- 完整测试与双对照验证：`moonc v1.0.0-rc3` 下 **77 项** MoonBit 测试（含 8 项 `README.mbt.md` 文档测试）三后端 `--deny-warn` 全绿、46 项 CLI 契约、9 项变异包拒绝、独立消费端 `examples/public_consumer/` 三后端一致；18 场景独立 NumPy/SciPy 验证（`verification/verify_oracle.py`，最大误差 `8.171e-14`）及 10 项直连上游 `scikit-learn` 验证（`verification/verify_sklearn.py`，最大误差 `5.684e-14`）；详表见 `VALIDATION.md` 与 `SOURCES.md`；
 - 规范外非目标边界：不含深度学习自编码器、Kernel-PLS/PCA、稀疏 $\ell_1$ SPLS、专有二进制仪器格式解包及 GPU/GUI。
 
 ## 移植或参考说明
@@ -40,4 +40,4 @@ MoonBit PLS（`sheena325/pls@0.2.0`）是零第三方运行时依赖（仅依赖
 - 采用 MoonBit 1.0 原生包结构（`moon.mod` + `moon.pkg`）与 `Result[T, PlsError]` 错误处理，非测试源码零 `unwrap()`/`panic()`/`_ => ()`，剥离 Python/Cython/LAPACK 依赖；
 - 纯 MoonBit 收口核心数值求解、UTF-16 字节解码与离线 SVG/HTML 渲染，保证 `js`/`wasm-gc`/`native` 三后端一致并通过 `tools/pls.cjs` 服务 Web 与 CI；
 - 补齐上游未内置的 SIMPLS、OPLS/S-Plot、VIP、Hotelling $T^2$/SPE 过程监控、ASTM E1655 诊断与独立数学审计证书；
-- 发布与 CI 状态：公开仓 `https://github.com/sheena325/moonbit-pls` 保持 18 个分阶段提交与全绿 CI（绿灯 Run `52561138807`，`https://github.com/sheena325/moonbit-pls/actions/runs/52561138807`）；核心库 **`sheena325/pls@0.2.0`** 已正式发布至 `mooncakes.io`（`https://mooncakes.io/docs/sheena325/pls`，`HTTP 200`，支持直接 `moon add sheena325/pls@0.2.0` 并已通过外部独立工程安装实跑）。
+- 发布与 CI 状态：公开仓 `https://github.com/sheena325/moonbit-pls` 保持分阶段提交与全绿 CI；核心库 `sheena325/pls` 已上线 `mooncakes.io`（`https://mooncakes.io/docs/sheena325/pls`，`v0.2.0` 已发布，`v0.2.1` 洁净室合规加固版即将随本次 CI 全绿后同步发布）。

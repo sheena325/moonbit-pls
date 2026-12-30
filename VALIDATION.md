@@ -53,9 +53,9 @@ Every scenario emitted by `cmd/audit_suite` across `js`, `wasm-gc`, and `native`
 | 15 | `plssvd_and_plscanonical` | `PLSSVD` singular values & explained covariance ratios + symmetric `PLSCanonical` predictions | **`5.684e-14`** |
 | 16 | `cca_classic_and_ridge` | Classic Hotelling `CCA` canonical correlations, Wilks' $\Lambda$, Bartlett $\chi^2$ (rel.), & wide ridge-regularized `CCA` | **`4.956e-14`** |
 | 17 | `opls_metabolomics_drift` | `OPLS(1+2 ortho)` exact PLS1(3) equivalence (`coef`, `y_pred`, `r2_y`) & S-Plot `(p_cov, p_corr)` | **`2.504e-14`** |
-| 18 | `astm_e1655_diag_and_perm` | Hat-matrix leverages, score-space Hotelling $T^2$ & `f.ppf` Phase II UCLs, $X$-SPE & Box $g\chi^2_h$ (`chi2.ppf`) limit, Eriksson permutation check | **`2.665e-14`** |
+| 18 | `astm_e1655_diag_and_perm` | Hat-matrix leverages, score-space Hotelling $T^2$ & `f.ppf` Phase II UCLs, $X$-SPE & Box $g\chi^2_h$ (`chi2.ppf`) limit, Eriksson permutation check | **`8.171e-14`** |
 
-- **Overall maximum error vs NumPy/SciPy (all 18 scenarios)**: **`5.684e-14`** (threshold `< 1e-11`)
+- **Overall maximum error vs NumPy/SciPy (all 18 scenarios)**: **`8.171e-14`** (threshold `< 1e-11`)
 - **Cross-backend parity (`js` vs `wasm-gc` vs `native`, all 18 scenarios)**: **`5.173e-12`** (Bartlett $\chi^2 \approx 304$, relative drift `1.7e-14`)
 - **Verbatim OSI Apache-2.0 `LICENSE` SHA-256**: **`cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`** (`11,358` bytes, LF)
 
@@ -90,6 +90,6 @@ Measured end-to-end Release wall-clock runtime of `cmd/audit_suite` (all **18** 
 
 ## 4. Packaging, CLI Contract & Standalone Public Consumer Gates
 
-- **Mooncakes Package Archive & 9 Adversarial Mutants (`tools/ci-package.py`)**: Verified real `moon package --list` ZIP (`sheena325-pls-0.2.0.zip`) containing all 14 core `.mbt` modules (incl. `cross_decomp.mbt`, `opls.mbt`, `pls_diag.mbt`, `pls_da.mbt`), `PROPOSAL.md`, `tools/bench_perf.py`, all 9 `examples/*.csv` fixtures, verbatim OSI Apache-2.0 `LICENSE` SHA-256, and verbatim `scikit-learn` BSD-3-Clause `NOTICE`, rejecting **9 / 9 adversarial mutants**.
+- **Mooncakes Package Archive & 9 Adversarial Mutants (`tools/ci-package.py`)**: Verified real `moon package --list` ZIP (`sheena325-pls-0.2.1.zip`) containing all 14 core `.mbt` modules (incl. `cross_decomp.mbt`, `opls.mbt`, `pls_diag.mbt`, `pls_da.mbt`), `PROPOSAL.md`, `tools/bench_perf.py`, all 9 `examples/*.csv` fixtures, verbatim OSI Apache-2.0 `LICENSE` SHA-256, and verbatim `scikit-learn` BSD-3-Clause `NOTICE`, rejecting **9 / 9 adversarial mutants**.
 - **Node.js CLI Subprocess Contract Suite (`tools/ci-consumers.py`)**: **46 / 46 PASS** covering all 15 subcommands (incl. `pls-da`, `opls`, `cca`, `pls-svd`, `pls-diag`, `perm-test`, `audit --mode cca|opls`, and `render-svg --svg-mode opls`), versioned `"schema": "moonbit.pls.v1"`, `--stdin` / `-`, UTF-8 BOM + UTF-16 LE BOM + UTF-16 BE BOM + CRLF, fatal invalid UTF-8 & truncated UTF-16 rejection, `> 16 MiB` (`MAX_INPUT_BYTES`) fail-closed rejection, fail-closed semantic directives & `NaN` line diagnostics, physical unit invariance twin (`mabs` + `ug/L`), `--out --exclusive` atomic hard-link creation & collision safety, deterministic exit codes (`0` / `2` / `3`), non-ASCII/space paths, and cross-CWD execution.
 - **Standalone Public Consumer (`tools/ci-public-consumer.py`)**: Verified `examples/public_consumer/` inside an isolated `moon work` workspace across `js`, `wasm-gc`, and `native` exercising `fit_pls_simpls`, `cross_validate_pls`, `fit_pca_msp`, `fit_fastica`, `fit_cca`, `fit_opls`, `fit_pls_svd`, `diagnose_pls_samples`, `render_pls_svg`, `render_opls_splot_svg`, and `render_chemometrics_html_report` with identical SHA-256 and `< 1e-11` cross-backend parity.
