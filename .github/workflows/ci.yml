@@ -29,12 +29,12 @@ jobs:
       - name: Install offline verification dependencies (NumPy, SciPy, scikit-learn)
         run: python3 -m pip install --upgrade numpy scipy scikit-learn
 
-      - name: Install MoonBit toolchain (>= 1.0.0-rc1)
+      - name: Install MoonBit toolchain (>= 1.0.0-rc3)
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
 
-      - name: Enforce minimum compiler version (>= 1.0.0-rc1)
+      - name: Enforce minimum compiler version (>= 1.0.0-rc3)
         run: |
           moon version --all
           python3 tools/check-moonc-version.py
@@ -48,11 +48,17 @@ jobs:
       - name: Typecheck all targets with --deny-warn
         run: moon check --target all --deny-warn
 
-      - name: Run full test suite (incl. README.mbt.md doc-tests) on JS, Wasm-GC, and Native
+      - name: Run full debug test suite (incl. README.mbt.md doc-tests) on JS, Wasm-GC, and Native
         run: |
           moon test --target js --deny-warn
           moon test --target wasm-gc --deny-warn
           moon test --target native --deny-warn
+
+      - name: Run full --release test suite (incl. README.mbt.md doc-tests) on JS, Wasm-GC, and Native
+        run: |
+          moon test --target js --release --deny-warn
+          moon test --target wasm-gc --release --deny-warn
+          moon test --target native --release --deny-warn
 
       - name: Build release targets (JS, Wasm-GC, Native)
         run: |
@@ -63,12 +69,12 @@ jobs:
       - name: Run 3-backend release performance benchmark
         run: python3 tools/bench_perf.py
 
-      - name: Verify Mooncakes package archive and 9 adversarial mutants
+      - name: Verify Mooncakes package archive and 10 adversarial mutants
         run: |
           moon package --list
           python3 tools/ci-package.py
 
-      - name: Verify Node.js CLI consumer contracts (37 checks)
+      - name: Verify Node.js CLI consumer contracts (46 checks)
         run: python3 tools/ci-consumers.py
 
       - name: Verify standalone external public-package consumer on 3 backends

@@ -8,16 +8,19 @@ All verification gates below were executed locally on **`moonc v1.0.0-rc3+59b615
 
 | Check | Command | Measured Result |
 | --- | --- | --- |
-| Minimum compiler floor (`>= 1.0.0-rc1`) | `python tools/check-moonc-version.py` | **PASS** (`moonc 1.0.0-rc3 >= 1.0.0-rc1`) |
+| Minimum compiler floor (`>= 1.0.0-rc3`) | `python tools/check-moonc-version.py` | **PASS** (`moonc 1.0.0-rc3 >= 1.0.0-rc3`) |
 | Code formatting | `moon fmt --check` | **PASS** (0 diffs) |
 | Public API snapshot (`.mbti`) | `moon info --target wasm-gc` | **PASS** (`// Generated file, DON'T EDIT IT`) |
 | All-target warning-free check | `moon check --target all --deny-warn` | **PASS** (0 warnings, 0 errors) |
-| JavaScript test suite | `moon test --target js --deny-warn` | **77 / 77 PASS** |
-| Wasm-GC test suite | `moon test --target wasm-gc --deny-warn` | **77 / 77 PASS** |
-| Native test suite | `moon test --target native --deny-warn` | **77 / 77 PASS** |
+| JavaScript debug test suite | `moon test --target js --deny-warn` | **77 / 77 PASS** |
+| Wasm-GC debug test suite | `moon test --target wasm-gc --deny-warn` | **77 / 77 PASS** |
+| Native debug test suite | `moon test --target native --deny-warn` | **77 / 77 PASS** |
+| JavaScript `--release` test suite | `moon test --target js --release --deny-warn` | **77 / 77 PASS** |
+| Wasm-GC `--release` test suite | `moon test --target wasm-gc --release --deny-warn` | **77 / 77 PASS** |
+| Native `--release` test suite | `moon test --target native --release --deny-warn` | **77 / 77 PASS** |
 | Non-test static safety audit | Static regex scan across all non-test `.mbt` files | **0** `unwrap()`, **0** `panic()`, **0** `abort()`, **0** `todo()`, **0** `Err(_)`, **0** wildcard `_ => ()` |
 
-### Test Breakdown (77 Total Tests × 3 Backends = 231 Test Passes)
+### Test Breakdown (77 Total Tests × 3 Backends × Debug & Release = 462 Test Passes)
 
 - `invariants_wbtest.mbt` (**6 tests**): Pivoted LU + inverse + singular fail-closed, Cholesky SPD + non-SPD fail-closed, symmetric cyclic Jacobi eigendecomposition, one-sided Hestenes-Jacobi thin SVD on tall & wide matrices, exact $F(3, 37)$ and standard normal quantiles vs SciPy, FIPS 180-4 SHA-256 NIST vectors & SplitMix64 determinism.
 - `pls_test.mbt` (**9 tests**): PLS1 SIMPLS-vs-NIPALS exact equivalence across `AutoScale`/`MeanCenter`/`Pareto`, wide NIR ($p=40 > n=28$) SIMPLS orthonormal scores, wide NIR NIPALS + VIP active absorption band recovery, multiplicative & full affine `AutoScale` feature invariance, deterministic K-fold CV, Leave-One-Out CV SIMPLS/NIPALS equivalence, `transform_x` & shape fail-closed checks, audit quality-gate rejection, and snapshot `diff_pls_snapshots` regression gate.
@@ -90,6 +93,6 @@ Measured end-to-end Release wall-clock runtime of `cmd/audit_suite` (all **18** 
 
 ## 4. Packaging, CLI Contract & Standalone Public Consumer Gates
 
-- **Mooncakes Package Archive & 9 Adversarial Mutants (`tools/ci-package.py`)**: Verified real `moon package --list` ZIP (`sheena325-pls-0.2.1.zip`) containing all 14 core `.mbt` modules (incl. `cross_decomp.mbt`, `opls.mbt`, `pls_diag.mbt`, `pls_da.mbt`), `PROPOSAL.md`, `tools/bench_perf.py`, all 9 `examples/*.csv` fixtures, verbatim OSI Apache-2.0 `LICENSE` SHA-256, and verbatim `scikit-learn` BSD-3-Clause `NOTICE`, rejecting **9 / 9 adversarial mutants**.
+- **Mooncakes Package Archive & 10 Adversarial Mutants (`tools/ci-package.py`)**: Verified real `moon package --list` ZIP (`sheena325-pls-0.2.2.zip`) containing all 14 core `.mbt` modules (incl. `cross_decomp.mbt`, `opls.mbt`, `pls_diag.mbt`, `pls_da.mbt`), `PROPOSAL.md`, `tools/bench_perf.py`, all 9 `examples/*.csv` fixtures, verbatim OSI Apache-2.0 `LICENSE` SHA-256, and verbatim `scikit-learn` BSD-3-Clause `NOTICE`, strictly excluding `verification/` via `.moonignore`, and rejecting **10 / 10 adversarial mutants** (including a simulated `verification/` leak mutant).
 - **Node.js CLI Subprocess Contract Suite (`tools/ci-consumers.py`)**: **46 / 46 PASS** covering all 15 subcommands (incl. `pls-da`, `opls`, `cca`, `pls-svd`, `pls-diag`, `perm-test`, `audit --mode cca|opls`, and `render-svg --svg-mode opls`), versioned `"schema": "moonbit.pls.v1"`, `--stdin` / `-`, UTF-8 BOM + UTF-16 LE BOM + UTF-16 BE BOM + CRLF, fatal invalid UTF-8 & truncated UTF-16 rejection, `> 16 MiB` (`MAX_INPUT_BYTES`) fail-closed rejection, fail-closed semantic directives & `NaN` line diagnostics, physical unit invariance twin (`mabs` + `ug/L`), `--out --exclusive` atomic hard-link creation & collision safety, deterministic exit codes (`0` / `2` / `3`), non-ASCII/space paths, and cross-CWD execution.
 - **Standalone Public Consumer (`tools/ci-public-consumer.py`)**: Verified `examples/public_consumer/` inside an isolated `moon work` workspace across `js`, `wasm-gc`, and `native` exercising `fit_pls_simpls`, `cross_validate_pls`, `fit_pca_msp`, `fit_fastica`, `fit_cca`, `fit_opls`, `fit_pls_svd`, `diagnose_pls_samples`, `render_pls_svg`, `render_opls_splot_svg`, and `render_chemometrics_html_report` with identical SHA-256 and `< 1e-11` cross-backend parity.

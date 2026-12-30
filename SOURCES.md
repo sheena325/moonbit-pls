@@ -1,12 +1,12 @@
 # Sources, Provenance, and Legal Classification (`SOURCES.md`)
 
-Every source file, mathematical algorithm, test fixture, and verification artifact in `moonbit-pls` (`sheena325/pls@0.2.1`) is classified below into three explicit legal provenance tiers.
+Every source file, mathematical algorithm, test fixture, and verification artifact in `moonbit-pls` (`sheena325/pls@0.2.2`) is classified below into three explicit legal provenance tiers.
 
 ## Summary of License & Isolation Boundaries
 
 - **Published Package License**: Verbatim OSI **Apache License, Version 2.0** (`LICENSE`, 11,358 bytes, LF, SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`, pinned via `.gitattributes`).
 - **Runtime Dependencies**: Zero third-party runtime dependencies beyond the MoonBit standard library (`moonbitlang/core`). Zero C, Rust, or Python FFI.
-- **Offline Verification Harnesses (`verification/`)**: `verification/verify_oracle.py` and `verification/verify_sklearn.py` are original Apache-2.0 test scripts authored from scratch for this repository and are explicitly excluded from the published `mooncakes.io` package archive via `.moonignore`. When invoked offline during development or CI, they dynamically import user/CI-installed `numpy`, `scipy`, and `scikit-learn` (all BSD-3-Clause) strictly as external reference processes; zero Python/Cython source code, compiled binaries, or third-party dataset files are copied, linked, or redistributed inside the MoonBit package archive.
+- **Offline Verification Harnesses (`verification/`)**: `verification/verify_oracle.py` and `verification/verify_sklearn.py` are original Apache-2.0 test scripts authored from scratch for this repository and are explicitly excluded from the published `mooncakes.io` package archive via `.moonignore` (alongside `_build/`, `target/`, and `.mooncakes/`). When invoked offline during development or CI, they dynamically import user/CI-installed `numpy`, `scipy`, and `scikit-learn` (all BSD-3-Clause) strictly as external reference processes; zero Python/Cython source code, compiled binaries, or third-party dataset files are copied, linked, or redistributed inside the MoonBit package archive.
 
 ---
 

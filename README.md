@@ -3,15 +3,34 @@
 **Clean-room pure MoonBit multivariate statistics, cross-decomposition, chemometrics, blind-source-separation, and statistical process monitoring library** aligned with **`scikit-learn`** (`sklearn.cross_decomposition`: `PLSRegression`, `PLSCanonical`, `PLSSVD`, `CCA`; `sklearn.decomposition.FastICA`; `sklearn.metrics`, BSD-3-Clause) and classic peer-reviewed literature (de Jong 1993 SIMPLS, Wold et al. 2001 NIPALS, Trygg & Wold 2002 OPLS, Wiklund et al. 2008 S-Plot, Chong & Jun 2005 VIP, Hotelling 1936 CCA, Hyvärinen & Oja 2000 FastICA, Jackson & Mudholkar 1979 SPE/$Q$, Westerhuis et al. 2000 Fault Contributions, ASTM E1655, Eriksson et al. 2006).
 
 - **100% Pure MoonBit 1.0**: Zero third-party runtime dependencies (only `moonbitlang/core`), zero C/Rust/Python FFI, and **0** `unwrap()` / `panic()` / `abort()` / `todo()` / `Err(_)` / `_ => ()` wildcards across all non-test `.mbt` files.
-- **3-Backend Native Support**: Tested and release-built across JavaScript (`js`), WebAssembly GC (`wasm-gc`), and Native (`native`) under `moonc >= 1.0.0-rc1` (verified on **`moonc v1.0.0-rc3+59b6157b9`**).
-- **Machine-Precision Dual Independent Verification**: **77 / 77** MoonBit tests × 3 backends (`--deny-warn`, incl. 8 executable `README.mbt.md` doc-tests and 6 P0-5 tamper-detection negative-control audits) + **18 / 18** independent NumPy/SciPy oracle scenarios (**`8.171e-14`** max error) + **10 / 10** direct upstream `scikit-learn 1.10.0` cross-checks (**`5.684e-14`** max error).
+- **3-Backend Native Support (`moonc >= 1.0.0-rc3`)**: Tested in both **debug and `--release`** modes and release-built across JavaScript (`js`), WebAssembly GC (`wasm-gc`), and Native (`native`) under `moonc >= 1.0.0-rc3` (verified on **`moonc v1.0.0-rc3+59b6157b9`**).
+- **Machine-Precision Dual Independent Verification**: **77 / 77** MoonBit tests × 3 backends × debug & `--release` (**462 passes**, `--deny-warn`, incl. 8 executable `README.mbt.md` doc-tests and 6 P0-5 tamper-detection negative-control audits) + **18 / 18** independent NumPy/SciPy oracle scenarios (**`8.171e-14`** max error) + **10 / 10** direct upstream `scikit-learn 1.10.0` cross-checks (**`5.684e-14`** max error).
 - **Production Fail-Closed I/O & Visualization**: Pure-MoonBit UTF-8 / UTF-16 LE BOM / UTF-16 BE BOM bytes decoder (`decode_text_bytes`, `parse_csv_bytes`, `parse_pls_da_csv_bytes`), 1-based line diagnostics, physical unit normalization (`ABS`/`MABS`/`V`/`MV`/`UV` & `G_L`/`MG_L`/`UG_L`/`PPM`/`PCT`), 16 MiB CLI input guard, atomic `--out --exclusive` hard-link publishing, and zero-dependency offline **SVG** (PLS, PCA-MSP, FastICA, OPLS S-Plot) & **HTML5** audit reporting.
 
-> **Live on `mooncakes.io`**: Install with `moon add sheena325/pls@0.2.1` ([mooncakes.io/docs/sheena325/pls](https://mooncakes.io/docs/sheena325/pls), verified live external `moon add` install) · Public repo: [github.com/sheena325/moonbit-pls](https://github.com/sheena325/moonbit-pls) · Verified green CI ([Run `52668473007`](https://github.com/sheena325/moonbit-pls/actions/runs/52668473007), 18-scenario NumPy/SciPy `8.171e-14` & 10-check upstream `scikit-learn` `5.684e-14`, zero third-party floating-point coefficient tables).
+> **Live on `mooncakes.io`**: Install with `moon add sheena325/pls@0.2.2` ([mooncakes.io/docs/sheena325/pls](https://mooncakes.io/docs/sheena325/pls)) · Public repo: [github.com/sheena325/moonbit-pls](https://github.com/sheena325/moonbit-pls) · Verified green CI ([Run `52668473007`](https://github.com/sheena325/moonbit-pls/actions/runs/52668473007), 18-scenario NumPy/SciPy `8.171e-14` & 10-check upstream `scikit-learn` `5.684e-14`, zero third-party floating-point coefficient tables).
 
 ---
 
-## 1. Ecosystem Pipeline & Adjacent-Package Positioning
+## 1. Feature Matrix
+
+| Capability | MoonBit Public API | CLI Subcommand (`tools/pls.cjs`) | Targets (Debug + `--release`) | Independent Oracle Status |
+| --- | --- | --- | --- | --- |
+| **Dense Linear Algebra & Exact Quantiles** | `thin_svd`, `symmetric_eigen`, `lu_factor`, `cholesky_lower`, `f_dist_quantile`, `normal_quantile` | Used internally across all commands | `js` / `wasm-gc` / `native` | `< 1e-13` vs NumPy/SciPy (clean-room, zero 3rd-party tables) |
+| **Preprocessing & Unit Normalization** | `fit_scaler` (`MeanCenter`/`AutoScale`/`Pareto`), `parse_x_unit`, `parse_y_unit` | `--scaling`, auto `# X_UNIT`/`# Y_UNIT` | `js` / `wasm-gc` / `native` | `< 1e-12` SI/mabs/ug-L unit twin invariance (identical SHA-256) |
+| **PLS1 / PLS2 Regression (SIMPLS & NIPALS)** | `fit_pls_simpls`, `fit_pls_nipals`, `PlsModel::predict`, `transform_x`, VIP scores | `pls-simpls`, `pls-nipals` | `js` / `wasm-gc` / `native` | `7.11e-15`~`2.13e-14` vs `sklearn.PLSRegression` |
+| **Leak-Free Cross-Validation** | `cross_validate_pls` (`KFold`, `LeaveOneOut`) | `cv` (`--folds`, `--loo`) | `js` / `wasm-gc` / `native` | `1.78e-15` vs independent Python K-fold/LOO solver |
+| **PLS-DA Classification & Exact ROC-AUC** | `fit_pls_da`, `predict_pls_da`, `evaluate_pls_da` | `pls-da` | `js` / `wasm-gc` / `native` | `0.00e+00` vs `sklearn.metrics` (F1, confusion, ROC-AUC) |
+| **Cross-Decomposition (`PLSSVD`, `PLSCanonical`, `CCA`)** | `fit_pls_svd`, `fit_pls_canonical`, `fit_cca` (classic & L2 ridge, Wilks $\Lambda$, Bartlett $\chi^2$), `audit_cca` | `pls-svd`, `cca`, `audit --mode cca` | `js` / `wasm-gc` / `native` | `4.61e-15`~`5.68e-14` vs `sklearn.PLSSVD`/`PLSCanonical`/`CCA` |
+| **Orthogonal PLS (`OPLS`) & Wiklund S-Plot** | `fit_opls`, `OplsModel::filter_orthogonal`, `OplsModel::predict`, `audit_opls`, `render_opls_splot_svg` | `opls`, `audit --mode opls`, `render-svg --svg-mode opls` | `js` / `wasm-gc` / `native` | `3.55e-15` exact `(K+1)`-component `PLSRegression` parity |
+| **ASTM E1655 Diagnostics & Eriksson $Y$-Permutation** | `diagnose_pls_samples` (leverage $h_i$, $T^2$, $X$-SPE, studentized residuals), `permutation_test_pls` | `pls-diag`, `perm-test` | `js` / `wasm-gc` / `native` | `8.17e-14` vs SciPy `f.ppf` / `chi2.ppf` & hat-matrix identity |
+| **FastICA Blind Source Separation (6 Variants)** | `fit_fastica` (`Parallel`/`Deflation` × `LogCosh`/`Exp`/`Cube`), `amari_error` | `fastica` | `js` / `wasm-gc` / `native` | `6.22e-15` vs `sklearn.FastICA` (exact `n_iter = 6`) |
+| **PCA-MSP Control Charts & Fault Contributions** | `fit_pca_msp`, `PcaMspModel::monitor` (Phase I/II $T^2$, JM SPE, Westerhuis contributions) | `pca-msp` | `js` / `wasm-gc` / `native` | `5.33e-14` vs SciPy `f.ppf` / `norm.ppf` & fault attribution |
+| **Fail-Closed UTF-8 / UTF-16 BOM I/O & Audit Gates** | `decode_text_bytes`, `parse_csv_bytes`, `parse_pls_da_csv_bytes`, `audit_*`, `diff_pls_snapshots` | `audit`, `diff`, `--stdin`, `--out --exclusive` | `js` / `wasm-gc` / `native` | 46 / 46 CLI contracts + 6 P0-5 tamper-detection audits |
+| **Offline Zero-CDN SVG & HTML5 Reporting** | `render_pls_svg`, `render_pca_msp_svg`, `render_fastica_svg`, `render_opls_splot_svg`, `render_chemometrics_html_report` | `render-svg`, `render-html` | `js` / `wasm-gc` / `native` | Verified XML-escaped offline SVGs & HTML5 across 3 backends |
+
+---
+
+## 2. Ecosystem Pipeline & Adjacent-Package Positioning
 
 `sheena325/pls` composes cleanly with existing laboratory spectroscopy, matrix factorization, and statistics packages in the MoonBit ecosystem (verified via full **5,035-package** `mooncakes.io` live index scan on **2026-12-30**):
 
@@ -34,7 +53,7 @@ Instrument JCAMP-DX spectra (zbhzs1/moonjcamp@0.4.0)
 
 ---
 
-## 2. Repository Architecture & Module Map
+## 3. Repository Architecture & Module Map
 
 | Path | Responsibility |
 | --- | --- |
@@ -58,11 +77,11 @@ Instrument JCAMP-DX spectra (zbhzs1/moonjcamp@0.4.0)
 
 ---
 
-## 3. Pure MoonBit API Quickstart
+## 4. Pure MoonBit API Quickstart
 
-Executable documentation tests covering every workflow below live in [README.mbt.md](README.mbt.md) and are automatically compiled and executed by `moon test` across JS, Wasm-GC, and Native.
+Executable documentation tests covering every workflow below live in [README.mbt.md](README.mbt.md) and are automatically compiled and executed by `moon test` across JS, Wasm-GC, and Native (debug & `--release`).
 
-### 3.1 Wide NIR Spectral Calibration (`p > n`), VIP Selection, CV & ASTM E1655 Diagnostics
+### 4.1 Wide NIR Spectral Calibration (`p > n`), VIP Selection, CV & ASTM E1655 Diagnostics
 
 ```moonbit
 let ds = @pls.nir_wide_calibration_dataset() // n = 28 samples, p = 40 wavelengths, m = 2 targets
@@ -88,7 +107,7 @@ match ds.y {
 }
 ```
 
-### 3.2 Multi-Block `CCA`, `PLSSVD`, `PLSCanonical` & Trygg-Wold `OPLS` + S-Plot
+### 4.2 Multi-Block `CCA`, `PLSSVD`, `PLSCanonical` & Trygg-Wold `OPLS` + S-Plot
 
 ```moonbit
 let bio = @pls.multiblock_biometrics_cca_dataset() // n = 48, p = 5, m = 4
@@ -119,7 +138,7 @@ match met.y {
 }
 ```
 
-### 3.3 `PLS-DA` Classification, FastICA Blind Source Separation & PCA-MSP Monitoring
+### 4.3 `PLS-DA` Classification, FastICA Blind Source Separation & PCA-MSP Monitoring
 
 ```moonbit
 // 1. PLS-DA from UTF-8 / UTF-16 LE / UTF-16 BE BOM bytes
@@ -143,7 +162,7 @@ match @pls.fit_pca_msp(reactor.train.x, 3, scaling=AutoScale) {
 
 ---
 
-## 4. Built-in Benchmarks & 9 Example Fixtures (`examples/`)
+## 5. Built-in Benchmarks & 9 Example Fixtures (`examples/`)
 
 | Fixture File | Shape & Domain | Verified Highlights |
 | --- | --- | --- |
@@ -159,7 +178,7 @@ match @pls.fit_pca_msp(reactor.train.x, 3, scaling=AutoScale) {
 
 ---
 
-## 5. Node.js CLI Reference (`tools/pls.cjs`)
+## 6. Node.js CLI Reference (`tools/pls.cjs`)
 
 All 15 JSON/report subcommands emit `"schema": "moonbit.pls.v1"`, enforce a **`16 MiB` (`16,777,216` B)** input ceiling, accept **UTF-8 (optional BOM)**, **UTF-16 LE BOM (`FF FE`)**, and **UTF-16 BE BOM (`FE FF`)**, and support crash-safe `--out <file> --exclusive` atomic publishing.
 
@@ -207,18 +226,19 @@ node tools/pls.cjs render-html --out chemometrics_report.html --exclusive
 
 ---
 
-## 6. Independent Oracle Accuracy & 3-Backend Release Performance
+## 7. Independent Oracle Accuracy & 3-Backend Release Performance
 
 Verified locally on **`moonc v1.0.0-rc3+59b6157b9`**, Node.js `v24.18.0`, Python `3.13.9`, NumPy `2.5.1`, SciPy `1.18.1`, and `scikit-learn 1.10.0` (full breakdown in [VALIDATION.md](VALIDATION.md)):
 
 | Verification Gate | Result |
 | --- | --- |
-| MoonBit Test Suite (`js` / `wasm-gc` / `native`, `--deny-warn`) | **77 / 77 PASS** on all 3 backends (incl. 8 `README.mbt.md` doc-tests & 6 P0-5 tamper audits) |
+| MoonBit Debug Test Suite (`js` / `wasm-gc` / `native`, `--deny-warn`) | **77 / 77 PASS** on all 3 backends (incl. 8 `README.mbt.md` doc-tests & 6 P0-5 tamper audits) |
+| MoonBit `--release` Test Suite (`js` / `wasm-gc` / `native`, `--release --deny-warn`) | **77 / 77 PASS** on all 3 backends (total **462** debug + release test passes) |
 | Independent NumPy/SciPy Oracle (`verification/verify_oracle.py`, 18 scenarios) | **18 / 18 PASS** — overall max error **`8.171e-14`** (`1.665e-16` ~ `8.171e-14`) |
 | Upstream `scikit-learn` Direct Cross-Verifier (`verification/verify_sklearn.py`, 10 checks) | **10 / 10 PASS** — max abs error **`5.684e-14`** (`PLSRegression`, `PLSCanonical`, `PLSSVD`, `CCA`, `OPLS`, `FastICA`, `sklearn.metrics`) |
 | 3-Backend Cross-Parity (`js` vs `wasm-gc` vs `native`, all 18 scenarios) | Max drift **`5.173e-12`** (Bartlett $\chi^2 \approx 304$, relative `1.7e-14`) |
 | Node.js CLI Subprocess Contract Suite (`tools/ci-consumers.py`) | **46 / 46 PASS** |
-| Mooncakes Package Archive & Mutant Gate (`tools/ci-package.py`) | Real zip verified + **9 / 9 adversarial mutants rejected** |
+| Mooncakes Package Archive & Mutant Gate (`tools/ci-package.py`) | Real zip verified (excl. `verification/`) + **10 / 10 adversarial mutants rejected** |
 | Standalone External Consumer (`tools/ci-public-consumer.py`) | **PASS** across `js`, `wasm-gc`, and `native` (identical SHA-256) |
 
 ### 3-Backend Release Benchmark (`tools/bench_perf.py`, 18 scenarios, median of 5 runs)
@@ -231,7 +251,7 @@ Verified locally on **`moonc v1.0.0-rc3+59b6157b9`**, Node.js `v24.18.0`, Python
 
 ---
 
-## 7. Build, Test & Local CI Commands
+## 8. Build, Test & Local CI Commands (`moonc >= 1.0.0-rc3`)
 
 ```bash
 python tools/check-moonc-version.py
@@ -241,6 +261,9 @@ moon check --target all --deny-warn
 moon test --target js --deny-warn
 moon test --target wasm-gc --deny-warn
 moon test --target native --deny-warn
+moon test --target js --release --deny-warn
+moon test --target wasm-gc --release --deny-warn
+moon test --target native --release --deny-warn
 moon build --target js --release --deny-warn
 moon build --target wasm-gc --release --deny-warn
 moon build --target native --release --deny-warn
@@ -254,14 +277,14 @@ python tools/bench_perf.py
 
 ---
 
-## 8. Scope Boundaries (In-Spec vs. Out-of-Spec Non-Goals)
+## 9. Scope Boundaries (In-Spec vs. Out-of-Spec Non-Goals)
 
 - **In-Spec Core Scope (100% implemented & verified)**: Pure MoonBit dense linear algebra (SVD, Jacobi eigen, LU, Cholesky, $F$/normal/$\chi^2$ quantiles), scaling & physical unit normalization, NIPALS & SIMPLS (`PLS1`/`PLS2`), VIP, leak-free $K$-fold/LOO CV, `PLS-DA` (binary & multi-class metrics + exact ROC-AUC), `PLSSVD`, symmetric `PLSCanonical`, classic & ridge-regularized `CCA` (Wilks' $\Lambda$, Bartlett $\chi^2$), Trygg & Wold `OPLS` + Wiklund S-Plot, ASTM E1655 leverage/SPE/residual diagnostics, Eriksson $Y$-scrambling permutation validation, Parallel & Deflationary FastICA (`LogCosh`/`Exp`/`Cube`), PCA Hotelling $T^2$ & Jackson-Mudholkar SPE monitoring with Westerhuis fault contributions, UTF-8/UTF-16 LE/BE BOM fail-closed CSV parser, tamper-resistant SHA-256 audit certificates, snapshot diff gate, offline SVG/HTML reporting, and Node CLI.
 - **Out-of-Spec Non-Goals**: Deep-learning nonlinear autoencoders, Kernel-PLS/Kernel-PCA, sparse $\ell_1$ SPLS solvers, proprietary binary instrument containers (JCAMP-DX/SPC/OPUS — compose with `zbhzs1/moonjcamp` & `Qjoy127/moonspectralprep`), GPU/CUDA kernels, desktop GUIs, or Python `scikit-learn` estimator wrappers.
 
 ---
 
-## 9. Documentation, Provenance & Licensing
+## 10. Documentation, Provenance & Licensing
 
 - Executable MoonBit API guide (`mbt check`): [README.mbt.md](README.mbt.md)
 - Detailed validation, oracle & benchmark report: [VALIDATION.md](VALIDATION.md)

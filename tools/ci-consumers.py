@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Subprocess contract test suite for `tools/pls.cjs` (30 real CLI contract checks)."""
+"""Subprocess contract test suite for `tools/pls.cjs` (46 real CLI contract checks)."""
 
 from __future__ import annotations
 
