@@ -1,0 +1,2 @@
+# Exclude offline Python verification harnesses from the published mooncakes.io package archive
+verification/
